@@ -1,0 +1,46 @@
+[project]
+name = "satlapse"
+version = "0.1.0"
+description = "Cloud-free satellite timelapse videos of any place, made from free imagery, in a local web app."
+license = "Apache-2.0"
+license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
+requires-python = ">=3.12"
+authors = [{ name = "kcow3" }]
+keywords = ["satellite", "timelapse", "sentinel-2", "landsat", "remote-sensing"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Operating System :: Microsoft :: Windows",
+  "Programming Language :: Python :: 3",
+  "Topic :: Scientific/Engineering :: GIS",
+]
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn>=0.30",
+  "pydantic>=2.7",
+  "httpx>=0.27",
+]
+
+[project.urls]
+Repository = "https://github.com/kcow3/satlapse"
+
+[project.scripts]
+satlapse = "satlapse.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling>=1.26"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/satlapse"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.uv]
+# Prefer an installed, signed Python (python.org / Python install manager) over uv's own
+# download: Windows Smart App Control blocks unsigned python.exe files.
+python-preference = "system"

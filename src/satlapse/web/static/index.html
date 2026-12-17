@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>satlapse</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='7' width='26' height='18' rx='4' fill='none' stroke='%238ab4ff' stroke-width='2.4'/%3E%3Ccircle cx='23' cy='12.5' r='2.6' fill='%238ab4ff'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/vendor/maplibre/maplibre-gl.css">
+<link rel="stylesheet" href="/static/css/app.css">
+<script type="module" src="/static/js/app.js"></script>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <a class="brand" href="#create" aria-label="satlapse home">
+      <svg viewBox="0 0 32 32" aria-hidden="true">
+        <rect x="3" y="7" width="26" height="18" rx="4" fill="none" stroke="#8ab4ff" stroke-width="2.2"/>
+        <path d="M3 19c6-6 11-6 16-1s7 3 10-1" fill="none" stroke="#8ab4ff" stroke-width="2.2" stroke-linecap="round" opacity=".55"/>
+        <circle cx="23" cy="12.5" r="2.4" fill="#8ab4ff"/>
+      </svg>
+      <span>satlapse</span>
+    </a>
+    <nav class="tabs" aria-label="Main">
+      <a href="#create" data-page="create"><i data-icon="map"></i><span>Create</span></a>
+      <a href="#studio" data-page="studio"><i data-icon="film"></i><span>Studio</span></a>
+      <a href="#places" data-page="places"><i data-icon="star"></i><span>Places</span></a>
+      <a href="#history" data-page="history"><i data-icon="clock"></i><span>History</span></a>
+    </nav>
+    <div class="top-right">
+      <button class="icon-btn" id="about-btn" aria-label="About and credits"><i data-icon="info"></i></button>
+    </div>
+  </header>
+
+  <main>
+    <!-- ======================= CREATE ======================= -->
+    <section class="page" id="page-create" aria-label="Create">
+      <aside class="side">
+        <div class="side-scroll">
+          <div class="sec">
+            <h2><span class="step">1</span>Place</h2>
+            <div class="place-row">
+              <label class="sr-only" for="place-name">Place name</label>
+              <input class="field place-name" id="place-name" autocomplete="off" maxlength="120">
+              <button class="icon-btn" id="star" aria-pressed="false" aria-label="Save to places" title="Save to places"><i data-icon="star"></i></button>
+            </div>
+            <p class="hint" id="place-hint"></p>
+          </div>
+
+          <div class="sec">
+            <h2><span class="step">2</span>Satellite</h2>
+            <div class="choices" id="sources" role="radiogroup" aria-label="Satellite"></div>
+          </div>
+
+          <div class="sec">
+            <h2><span class="step">3</span>Time span</h2>
+            <div class="chips" id="presets" role="group" aria-label="Quick time spans"></div>
+            <div class="date-row">
+              <label>From<input class="field" type="date" id="start"></label>
+              <label>To<input class="field" type="date" id="end"></label>
+            </div>
+            <div class="sub-h">Season <span id="season-label">All year</span></div>
+            <div class="months" id="months" role="group" aria-label="Months to include"></div>
+            <p class="hint">Pick months to keep one season only, e.g. the dry months for clearer skies and comparable colours. None picked = all year.</p>
+          </div>
+
+          <div class="sec">
+            <h2><span class="step">4</span>Frames</h2>
+            <div class="choices" id="modes" role="radiogroup" aria-label="Frames"></div>
+          </div>
+
+          <div class="sec">
+            <h2><span class="step">5</span>View</h2>
+            <div class="views" id="views" role="group" aria-label="View"></div>
+            <div class="explain"><i data-icon="info"></i><div><p id="view-text"></p><div class="legend" id="view-legend" hidden><div class="bar" id="legend-bar"></div><div class="ends"><span id="legend-l"></span><span id="legend-r"></span></div></div></div></div>
+          </div>
+
+          <details class="sec adv">
+            <summary>Advanced <i data-icon="chevron"></i></summary>
+            <div class="adv-body">
+              <div class="field-label">Cloud check
+                <div class="seg full" id="strict" role="group" aria-label="Cloud check">
+                  <button type="button" data-v="relaxed" aria-pressed="false">Relaxed</button>
+                  <button type="button" data-v="balanced" aria-pressed="true">Balanced</button>
+                  <button type="button" data-v="strict" aria-pressed="false">Strict</button>
+                </div>
+                <span class="hint" id="strict-hint"></span>
+              </div>
+            </div>
+          </details>
+
+          <p class="credits">Imagery: Copernicus Sentinel-2 (ESA), Landsat (USGS/NASA). Map: OpenFreeMap, © OpenMapTiles, © OpenStreetMap contributors; satellite layer: Sentinel-2 cloudless 2016 by EOX (CC BY 4.0). Place search: Nominatim / OpenStreetMap.</p>
+        </div>
+
+        <div class="side-foot">
+          <div class="estimate" aria-live="polite">
+            <div class="est-head"><b>Your area</b><span class="est-status" id="area-zone"></span></div>
+            <div class="est-stats">
+              <div><b id="sum-size">–</b><span>km</span></div>
+              <div><b id="sum-px">–</b><span>pixels</span></div>
+              <div><b id="sum-res">–</b><span>per pixel</span></div>
+              <div><b id="sum-shape">–</b><span>shape</span></div>
+            </div>
+            <ul class="est-warn" id="est-warn"></ul>
+          </div>
+          <button class="btn btn-primary btn-lg" id="make" disabled><i data-icon="sparkle"></i>Make timelapse</button>
+        </div>
+      </aside>
+
+      <div class="map-wrap">
+        <div id="map" aria-label="Map. Drag the box to move the area; drag a corner to resize."></div>
+        <form class="map-search" id="search" role="search" autocomplete="off">
+          <div class="box">
+            <i data-icon="search"></i>
+            <label class="sr-only" for="q">Search for a place</label>
+            <input id="q" placeholder="Search a place, address or coordinates" enterkeyhint="search" maxlength="200">
+            <button class="icon-btn" type="submit" aria-label="Search"><i data-icon="arrow"></i></button>
+          </div>
+          <ul class="results" id="results" hidden></ul>
+        </form>
+        <div class="map-tools">
+          <div class="seg" id="aspect" role="group" aria-label="Video shape"></div>
+          <button class="tool-btn" id="fit" type="button" aria-label="Zoom to the box" title="Zoom to the box"><i data-icon="target"></i></button>
+        </div>
+        <div class="seg basemap" id="basemap" role="group" aria-label="Map style">
+          <button type="button" data-v="streets" aria-pressed="true">Streets</button>
+          <button type="button" data-v="satellite" aria-pressed="false">Satellite</button>
+        </div>
+        <div class="map-zoom">
+          <button type="button" id="zin" aria-label="Zoom in"><i data-icon="plus"></i></button>
+          <button type="button" id="zout" aria-label="Zoom out"><i data-icon="minus"></i></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================= STUDIO ======================= -->
+    <section class="page" id="page-studio" aria-label="Studio">
+      <div class="empty" style="grid-column:1/-1">
+        <i data-icon="film"></i>
+        <h2>No timelapse yet</h2>
+        <p>Your timelapses open here for review, compare and export once satellite imagery is connected.</p>
+        <a class="btn" href="#create"><i data-icon="map"></i>Back to the map</a>
+      </div>
+    </section>
+
+    <!-- ======================= PLACES ======================= -->
+    <section class="page" id="page-places" aria-label="Saved places">
+      <div class="list-page">
+        <div class="list-head">
+          <div><h1>Saved places</h1><p>Star a place on the map to keep its box and settings here.</p></div>
+        </div>
+        <div class="cards" id="place-cards"></div>
+      </div>
+    </section>
+
+    <!-- ======================= HISTORY ======================= -->
+    <section class="page" id="page-history" aria-label="History">
+      <div class="list-page">
+        <div class="list-head">
+          <div><h1>History</h1><p>Your past timelapses will be listed here.</p></div>
+        </div>
+        <div class="empty"><i data-icon="clock"></i><h2>Nothing here yet</h2><p>Make a timelapse and it will appear here.</p></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<dialog id="about">
+  <div class="dlg-head"><h2>About satlapse <span class="tag" id="version"></span></h2><button class="icon-btn" id="about-close" aria-label="Close"><i data-icon="x"></i></button></div>
+  <div class="dlg-body">
+    <p><b>satlapse</b> makes timelapse videos of any place from free satellite imagery. Open source under the Apache-2.0 licence: <a href="https://github.com/kcow3/satlapse" target="_blank" rel="noopener">github.com/kcow3/satlapse</a>.</p>
+    <ul>
+      <li>Contains modified Copernicus Sentinel data, processed by satlapse.</li>
+      <li>Landsat imagery courtesy of the U.S. Geological Survey.</li>
+      <li>Map data © OpenStreetMap contributors; tiles by OpenFreeMap / OpenMapTiles.</li>
+      <li>Satellite map layer: Sentinel-2 cloudless 2016 by EOX IT Services GmbH (CC BY 4.0).</li>
+      <li>Place search by Nominatim / OpenStreetMap.</li>
+      <li>Map rendering: MapLibre GL JS (BSD-3-Clause).</li>
+    </ul>
+  </div>
+</dialog>
+</body>
+</html>

@@ -204,3 +204,4 @@ Checked 2026-12-17 (PyPI / npm metadata, wheel contents). Exact versions are pin
 | 2026-12-17 | Data in `./data` by default, overridable with `SATLAPSE_DATA_DIR` |
 | 2026-12-17 | rasterio/GDAL accepted with its bundled LGPL native libraries, documented in third-party notices |
 | 2026-12-17 | EOX satellite basemap: 2016 layer only (CC BY 4.0) |
+| 2026-12-17 | Python 3.14, and uv prefers an installed python.org Python: Windows Smart App Control blocks the unsigned `python.exe` from uv's own Python downloads |
