@@ -1,0 +1,127 @@
+# satlapse
+
+Make timelapse videos of any place on Earth from free satellite imagery.
+
+Search for a place or drag a box on the map, pick a time span, and satlapse turns the
+satellite passes over that area into a video you can watch, compare and share. It runs
+as a small web app on your own computer, with no account or API key needed.
+
+> **Status: early development.** You can search for a place, frame it with a
+> video-shaped box and save it. Downloading imagery and making videos come in the next
+> milestones; see [the roadmap](#roadmap).
+
+## What it will do
+
+- **Two satellites:** Sentinel-2 (10 m pixels, 2017 to today) for detail, and Landsat
+  (30 m pixels, 1984 to today) for decades of change
+- **Cloud screening**, with every frame open for review: keep or drop any frame by hand
+- **Monthly and yearly blends** that combine clear pixels into one cloud-free picture,
+  plus a season filter
+- **Views explained in plain language:** natural colour, infrared, plant health, water,
+  built-up areas
+- **Before/after compare** between two dates
+- **Share-ready export** as MP4, WebP or GIF, in 16:9, 1:1 or 9:16
+
+## Quick start
+
+You need [uv](https://docs.astral.sh/uv/getting-started/installation/) and
+[git](https://git-scm.com/). uv installs everything else.
+
+```powershell
+git clone https://github.com/kcow3/satlapse.git
+cd satlapse
+uv run satlapse
+```
+
+Your browser opens at <http://127.0.0.1:8000>. Stop the app with `Ctrl+C`.
+
+- If port 8000 is in use, try `uv run satlapse --port 8001`.
+- Use `--no-browser` to keep the browser from opening by itself.
+- satlapse is tested on Windows 11. macOS and Linux should work but are not tested yet.
+- It needs Python 3.12 or newer. uv uses a Python you already have, or installs one.
+
+> **Windows with Smart App Control:** Smart App Control blocks unsigned programs,
+> including the Python builds that uv downloads. If you see "An Application Control
+> policy has blocked this file", install Python from [python.org](https://www.python.org/downloads/)
+> (it is signed), delete the `.venv` folder, and run `uv run satlapse` again.
+
+## Using it
+
+1. **Place:** search for a town, street or coordinates, or drag the box on the map.
+   Drag a corner to resize it. The box always has the shape of the video.
+2. **Satellite:** Sentinel-2 for detail, Landsat for long history.
+3. **Time span** and, if you like, a **season**. Picking only the dry months gives clearer
+   skies and colours you can compare from year to year.
+4. **Frames:** every clear pass, one per month or one per year.
+5. **View:** each one explains what you are looking at.
+
+Press the ☆ star to keep a place under **Places**.
+
+## Your data and privacy
+
+- The app listens only on `127.0.0.1`, so other computers cannot reach it.
+- Saved places and, later, downloaded imagery and videos live in the `data` folder
+  next to where you run it. git ignores that folder.
+- Only these services are contacted:
+  - **OpenFreeMap:** street map tiles.
+  - **EOX:** satellite map tiles.
+  - **Nominatim / OpenStreetMap:** place search, only when you press Enter, at most
+    once per second.
+  - **Imagery catalogues** (later milestones): satellite data for your box.
+
+## Settings
+
+All settings are optional environment variables.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `SATLAPSE_DATA_DIR` | `./data` | Where places, imagery and videos are stored |
+| `SATLAPSE_PORT` | `8000` | Port for the local web app |
+| `SATLAPSE_STREET_STYLE` | OpenFreeMap dark | MapLibre style URL for the street map |
+| `SATLAPSE_SATELLITE_TILES` | EOX Sentinel-2 cloudless 2016 | Tile URL for the satellite map |
+| `SATLAPSE_NOMINATIM_URL` | nominatim.openstreetmap.org | Place search endpoint, e.g. your own Nominatim server |
+
+## Development
+
+```powershell
+uv run pytest
+```
+
+- The tests make no network calls.
+- The front end is plain JavaScript modules with no build step, in
+  `src/satlapse/web/static`.
+- The plan, design and architecture are in [`docs/`](docs/):
+  - [PLAN.md](docs/PLAN.md)
+  - [ARCHITECTURE.md](docs/ARCHITECTURE.md)
+  - the [clickable design mockup](docs/design/)
+
+## Roadmap
+
+| | Milestone | Status |
+|---|---|---|
+| M1 | Design: clickable mockup, architecture, licence review | done |
+| M2 | Skeleton: map, search, video-shaped box, saved places | done |
+| M3 | Sentinel-2 engine: estimate, download, cloud screening, frames | next |
+| M4 | Runs in the app: progress, frame review, player, export | |
+| M5 | Landsat, season filter, monthly and yearly blends | |
+| M6 | Views with explanations, before/after compare | |
+| M7 | Share polish and first release | |
+
+## Credits and attribution
+
+- Contains modified Copernicus Sentinel data, processed by satlapse.
+- Landsat imagery courtesy of the U.S. Geological Survey.
+- Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors.
+  Map tiles by [OpenFreeMap](https://openfreemap.org/) and © [OpenMapTiles](https://openmaptiles.org/).
+- Satellite map layer: [Sentinel-2 cloudless 2016](https://s2maps.eu) by EOX IT Services
+  GmbH, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- Place search by [Nominatim](https://nominatim.org/) / OpenStreetMap.
+- Map rendering by [MapLibre GL JS](https://maplibre.org/) (BSD-3-Clause), included
+  unmodified.
+
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists all third-party software and its
+licences.
+
+## Licence
+
+[Apache License 2.0](LICENSE)
