@@ -1,0 +1,358 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>satlapse · design mockup</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@6.22.0/dist/maplibre-gl.css">
+<link rel="stylesheet" href="styles.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <a class="brand" href="#create" aria-label="satlapse home">
+      <svg viewBox="0 0 32 32" aria-hidden="true">
+        <rect x="3" y="7" width="26" height="18" rx="4" fill="none" stroke="#8ab4ff" stroke-width="2.2"/>
+        <path d="M3 19c6-6 11-6 16-1s7 3 10-1" fill="none" stroke="#8ab4ff" stroke-width="2.2" stroke-linecap="round" opacity=".55"/>
+        <circle cx="23" cy="12.5" r="2.4" fill="#8ab4ff"/>
+      </svg>
+      <span>satlapse</span>
+    </a>
+    <nav class="tabs" aria-label="Main">
+      <a href="#create" data-page="create"><i data-icon="map"></i><span>Create</span></a>
+      <a href="#studio" data-page="studio"><i data-icon="film"></i><span>Studio</span></a>
+      <a href="#places" data-page="places"><i data-icon="star"></i><span>Places</span></a>
+      <a href="#history" data-page="history"><i data-icon="clock"></i><span>History</span></a>
+    </nav>
+    <div class="top-right">
+      <div class="mock-badge">
+        <button type="button" id="mock-btn" aria-expanded="false"><i data-icon="info" class="sm"></i><span>Mockup</span></button>
+        <div class="mock-note" id="mock-note" hidden>
+          <b>Design mockup, sample data</b>
+          <p>The map, place search and box are live. Satellite frames are generated stand-ins (a made-up town, lake and building site) at the real pixel size, so you can judge layout and flow. Nothing is downloaded or saved to disk.</p>
+        </div>
+      </div>
+      <a class="job-pill" id="job-pill" href="#studio" hidden><span class="dot"></span><span id="job-pill-text">Running</span></a>
+      <button class="icon-btn" id="about-btn" aria-label="About and credits"><i data-icon="info"></i></button>
+    </div>
+  </header>
+
+  <main>
+    <!-- ======================= CREATE ======================= -->
+    <section class="page" id="page-create" aria-label="Create">
+      <aside class="side">
+        <div class="side-scroll">
+          <div class="sec">
+            <h2><span class="step">1</span>Place</h2>
+            <div class="place-row">
+              <label class="sr-only" for="place-name">Place name</label>
+              <input class="field place-name" id="place-name" autocomplete="off">
+              <button class="icon-btn" id="star" aria-pressed="false" aria-label="Save to places" title="Save to places"><i data-icon="star"></i></button>
+            </div>
+            <p class="hint" id="place-hint"></p>
+          </div>
+
+          <div class="sec">
+            <h2><span class="step">2</span>Satellite</h2>
+            <div class="choices" role="radiogroup" aria-label="Satellite">
+              <label class="choice">
+                <input type="radio" name="sensor" value="s2">
+                <span class="choice-body">
+                  <span class="choice-title">Sentinel-2 <span class="tag">10 m</span></span>
+                  <span class="choice-desc">Most detail. 2017 to today, a pass every few days.</span>
+                </span>
+              </label>
+              <label class="choice">
+                <input type="radio" name="sensor" value="landsat">
+                <span class="choice-body">
+                  <span class="choice-title">Landsat <span class="tag">30 m</span></span>
+                  <span class="choice-desc">Longest history. 1984 to today, for decades of change.</span>
+                </span>
+              </label>
+            </div>
+          </div>
+
+          <div class="sec">
+            <h2><span class="step">3</span>Time span</h2>
+            <div class="chips" id="presets" role="group" aria-label="Quick time spans"></div>
+            <div class="date-row">
+              <label>From<input class="field" type="date" id="start"></label>
+              <label>To<input class="field" type="date" id="end"></label>
+            </div>
+            <div class="sub-h">Season <span id="season-label">All year</span></div>
+            <div class="months" id="months" role="group" aria-label="Months to include"></div>
+            <p class="hint">Pick months to keep one season only, e.g. the dry months for clearer skies and comparable colours. None picked = all year.</p>
+          </div>
+
+          <div class="sec">
+            <h2><span class="step">4</span>Frames</h2>
+            <div class="choices" role="radiogroup" aria-label="Frames">
+              <label class="choice compact">
+                <input type="radio" name="mode" value="dates">
+                <span class="choice-body">
+                  <span class="choice-title">Every clear pass</span>
+                  <span class="choice-desc">One frame for each cloud-free day. The most frames.</span>
+                </span>
+              </label>
+              <label class="choice compact">
+                <input type="radio" name="mode" value="monthly">
+                <span class="choice-body">
+                  <span class="choice-title">One per month</span>
+                  <span class="choice-desc">Blends each month's clear pixels into one cloud-free picture.</span>
+                </span>
+              </label>
+              <label class="choice compact">
+                <input type="radio" name="mode" value="yearly">
+                <span class="choice-body">
+                  <span class="choice-title">One per year</span>
+                  <span class="choice-desc">Blends a year (or season) into one picture. Best for long-term change.</span>
+                </span>
+              </label>
+            </div>
+          </div>
+
+          <div class="sec">
+            <h2><span class="step">5</span>View</h2>
+            <div class="views" id="views" role="group" aria-label="View"></div>
+            <div class="explain" id="view-explain"><i data-icon="info"></i><div><p id="view-text"></p><div class="legend" id="view-legend" hidden><div class="bar" id="legend-bar"></div><div class="ends"><span id="legend-l"></span><span id="legend-r"></span></div></div></div></div>
+          </div>
+
+          <details class="sec adv">
+            <summary>Advanced <i data-icon="chevron"></i></summary>
+            <div class="adv-body">
+              <div class="field-label">Cloud check
+                <div class="seg full" id="strict" role="group" aria-label="Cloud check">
+                  <button type="button" data-v="relaxed" aria-pressed="false">Relaxed</button>
+                  <button type="button" data-v="balanced" aria-pressed="true">Balanced</button>
+                  <button type="button" data-v="strict" aria-pressed="false">Strict</button>
+                </div>
+                <span class="hint" id="strict-hint">Drops frames with noticeable cloud. You can still add or remove frames by hand afterwards.</span>
+              </div>
+              <label class="field-label">Brightness
+                <input type="range" id="bright" min="-50" max="50" value="0">
+              </label>
+              <label class="field-label">Imagery source
+                <select class="field" id="source">
+                  <option>Microsoft Planetary Computer (Earth Search as backup)</option>
+                  <option>Element84 Earth Search only</option>
+                </select>
+              </label>
+            </div>
+          </details>
+
+          <p class="credits">Imagery: Copernicus Sentinel-2 (ESA), Landsat (USGS/NASA). Map: OpenFreeMap, OpenMapTiles, OpenStreetMap contributors; satellite layer: Sentinel-2 cloudless 2016 by EOX. Place search: Nominatim / OpenStreetMap.</p>
+        </div>
+
+        <div class="side-foot">
+          <div class="estimate" id="estimate" aria-live="polite">
+            <div class="est-head"><b>Preview</b><span class="est-status" id="est-status"></span></div>
+            <div class="est-stats">
+              <div><b id="est-passes">–</b><span>passes</span></div>
+              <div><b id="est-frames">–</b><span id="est-frames-l">clear frames</span></div>
+              <div><b id="est-size">–</b><span>download</span></div>
+              <div><b id="est-time">–</b><span>time</span></div>
+            </div>
+            <div class="est-chart" id="est-chart" aria-hidden="true"></div>
+            <div class="est-axis" aria-hidden="true"><span id="ax-a"></span><span class="est-legend"><span><i style="background:var(--accent)"></i>clear</span><span><i style="background:var(--line-3)"></i>cloudy</span></span><span id="ax-b"></span></div>
+            <ul class="est-warn" id="est-warn"></ul>
+          </div>
+          <button class="btn btn-primary btn-lg" id="make"><i data-icon="sparkle"></i>Make timelapse</button>
+        </div>
+      </aside>
+
+      <div class="map-wrap">
+        <div id="map" aria-label="Map. Drag the box to move the area; drag a corner to resize."></div>
+        <form class="map-search" id="search" role="search" autocomplete="off">
+          <div class="box">
+            <i data-icon="search"></i>
+            <label class="sr-only" for="q">Search for a place</label>
+            <input id="q" placeholder="Search a place, address or coordinates" enterkeyhint="search">
+            <button class="icon-btn" type="submit" aria-label="Search"><i data-icon="arrow"></i></button>
+          </div>
+          <ul class="results" id="results" hidden></ul>
+        </form>
+        <div class="map-tools">
+          <div class="seg" id="aspect" role="group" aria-label="Video shape"></div>
+          <button class="tool-btn" id="fit" type="button" aria-label="Zoom to the box" title="Zoom to the box"><i data-icon="target"></i></button>
+        </div>
+        <div class="seg basemap" id="basemap" role="group" aria-label="Map style">
+          <button type="button" data-v="streets" aria-pressed="true">Streets</button>
+          <button type="button" data-v="satellite" aria-pressed="false">Satellite</button>
+        </div>
+        <div class="map-zoom">
+          <button type="button" id="zin" aria-label="Zoom in"><i data-icon="plus"></i></button>
+          <button type="button" id="zout" aria-label="Zoom out"><i data-icon="minus"></i></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ======================= STUDIO ======================= -->
+    <section class="page" id="page-studio" aria-label="Studio">
+      <div class="studio-main">
+        <div class="studio-bar">
+          <a class="btn btn-ghost" href="#create"><i data-icon="back"></i>Map</a>
+          <div class="studio-title"><h1 id="run-title"></h1><p id="run-sub"></p></div>
+          <label class="inline-select"><span>Show as</span>
+            <select class="field" id="run-view"></select>
+          </label>
+          <div class="seg" id="mode-seg" role="group" aria-label="Player mode">
+            <button type="button" data-v="play" aria-pressed="true"><i data-icon="play" class="sm"></i>Play</button>
+            <button type="button" data-v="compare" aria-pressed="false"><i data-icon="compare"></i>Compare</button>
+          </div>
+        </div>
+
+        <div class="stage-wrap">
+          <div class="stage" id="stage">
+            <div class="frame-box" id="frame-box">
+              <canvas id="player"></canvas>
+              <div class="excluded-veil" id="veil" hidden><span><i data-icon="eyeoff"></i>Left out of the video</span></div>
+              <div id="cmp" hidden>
+                <canvas class="cmp-layer a" id="cmp-a"></canvas>
+                <canvas class="cmp-layer b" id="cmp-b"></canvas>
+                <div class="cmp-line"></div>
+                <span class="cmp-tag a" id="cmp-tag-a"></span>
+                <span class="cmp-tag b" id="cmp-tag-b"></span>
+                <input class="cmp-range" type="range" id="cmp-range" min="0" max="100" value="50" aria-label="Move the before/after divider">
+              </div>
+            </div>
+            <div class="progress-card" id="progress" hidden>
+              <div class="progress-top"><b id="prog-title">Making your timelapse</b><button class="btn btn-ghost btn-danger" id="cancel" type="button">Cancel</button></div>
+              <div class="bar"><i id="prog-bar"></i></div>
+              <ul class="stages" id="stages"></ul>
+            </div>
+          </div>
+          <div class="controls" id="controls">
+            <button class="icon-btn" id="prev" aria-label="Previous frame"><i data-icon="prev"></i></button>
+            <button class="play" id="play" aria-label="Play"><i data-icon="play" class="fill"></i></button>
+            <button class="icon-btn" id="next" aria-label="Next frame"><i data-icon="next"></i></button>
+            <input class="scrub" type="range" id="scrub" min="0" max="0" value="0" aria-label="Frame">
+            <span class="readout" id="readout"></span>
+          </div>
+          <div class="cmp-pickers" id="cmp-pickers" hidden>
+            <label>Before <select class="field" id="cmp-sel-a"></select></label>
+            <button class="icon-btn" id="swap" aria-label="Swap before and after"><i data-icon="swap"></i></button>
+            <label>After <select class="field" id="cmp-sel-b"></select></label>
+          </div>
+        </div>
+
+        <div class="strip-wrap">
+          <div class="strip-head">
+            <div class="seg" id="strip-filter" role="group" aria-label="Show frames">
+              <button type="button" data-v="all" aria-pressed="true">All <span class="n" id="n-all"></span></button>
+              <button type="button" data-v="in" aria-pressed="false">In video <span class="n" id="n-in"></span></button>
+              <button type="button" data-v="out" aria-pressed="false">Left out <span class="n" id="n-out"></span></button>
+            </div>
+            <span class="hint">Tick or untick a frame to put it in or leave it out. Shortcuts: Space play, ← → step, X toggle.</span>
+          </div>
+          <div class="strip" id="strip" aria-label="Frames"></div>
+        </div>
+      </div>
+
+      <aside class="studio-side">
+        <div class="side-tabs">
+          <div class="seg full" id="side-tabs" role="tablist">
+            <button type="button" data-v="export" aria-pressed="true">Export</button>
+            <button type="button" data-v="details" aria-pressed="false">Details</button>
+          </div>
+        </div>
+        <div class="side-body" id="tab-export">
+          <div class="panel-sec">
+            <h3>Format</h3>
+            <div class="formats" id="formats">
+              <button class="fmt" type="button" data-v="mp4" aria-pressed="true"><b>MP4</b><span>Best for sharing</span></button>
+              <button class="fmt" type="button" data-v="webp" aria-pressed="false"><b>WebP</b><span>Small, loops in chats</span></button>
+              <button class="fmt" type="button" data-v="gif" aria-pressed="false"><b>GIF</b><span>Works anywhere, big</span></button>
+            </div>
+            <label class="field-label">Size
+              <select class="field" id="size">
+                <option value="1080">Full HD</option>
+                <option value="720">HD</option>
+                <option value="orig">Original pixels</option>
+              </select>
+            </label>
+          </div>
+          <div class="panel-sec">
+            <h3>Pace</h3>
+            <label class="field-label">
+              <span class="readout-line">Speed <b id="fps-out"></b></span>
+              <input type="range" id="fps" min="1" max="12" value="4">
+            </label>
+            <label class="switch">Smooth transitions <input type="checkbox" id="xfade"></label>
+            <label class="switch">Pause on the last frame <input type="checkbox" id="hold" checked></label>
+          </div>
+          <div class="panel-sec">
+            <label class="switch"><b style="font-weight:600">Title card</b><input type="checkbox" id="title-on"></label>
+            <div id="title-fields" class="adv-body" hidden style="display:grid;gap:8px">
+              <label class="field-label">Title <input class="field" id="title-text"></label>
+              <label class="field-label">Subtitle <input class="field" id="title-sub"></label>
+            </div>
+          </div>
+          <div class="panel-sec">
+            <p class="hint"><i data-icon="info" class="sm" style="vertical-align:-3px"></i> Every frame carries its date and the imagery credit, as the data licences require.</p>
+            <ul class="exports" id="exports"></ul>
+          </div>
+        </div>
+        <div class="side-body" id="tab-details" hidden>
+          <div class="panel-sec">
+            <h3>This run</h3>
+            <dl class="kv" id="run-kv"></dl>
+          </div>
+          <div class="panel-sec">
+            <h3>Why frames were left out</h3>
+            <div class="reasons" id="reasons"></div>
+          </div>
+          <div class="panel-sec">
+            <a class="btn" href="#create" id="edit-run"><i data-icon="map"></i>Change area or settings</a>
+            <p class="hint">Downloaded imagery is cached, so changing the view or frames re-renders in seconds.</p>
+          </div>
+        </div>
+        <div class="export-actions">
+          <div class="readout-line"><span id="export-summary"></span><b id="export-len"></b></div>
+          <div class="bar" id="export-bar" hidden><i></i></div>
+          <button class="btn btn-primary btn-lg" id="export"><i data-icon="download"></i><span id="export-label">Export MP4</span></button>
+          <button class="btn" id="zip" type="button"><i data-icon="archive"></i>Download frames (ZIP)</button>
+        </div>
+      </aside>
+    </section>
+
+    <!-- ======================= PLACES ======================= -->
+    <section class="page" id="page-places" aria-label="Saved places">
+      <div class="list-page">
+        <div class="list-head">
+          <div><h1>Saved places</h1><p>Star a place on the map to keep its box and settings here.</p></div>
+        </div>
+        <div class="cards" id="place-cards"></div>
+      </div>
+    </section>
+
+    <!-- ======================= HISTORY ======================= -->
+    <section class="page" id="page-history" aria-label="History">
+      <div class="list-page">
+        <div class="list-head">
+          <div><h1>History</h1><p>Your past timelapses. Open one to review frames, compare or export again.</p></div>
+          <span class="hint">Keeps the last 20 runs</span>
+        </div>
+        <div class="runs" id="runs"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<dialog id="about">
+  <div class="dlg-head"><h2>About satlapse</h2><button class="icon-btn" id="about-close" aria-label="Close"><i data-icon="x"></i></button></div>
+  <div class="dlg-body">
+    <p><b>satlapse</b> makes timelapse videos of any place from free satellite imagery. Open source under the Apache-2.0 licence.</p>
+    <ul>
+      <li>Contains modified Copernicus Sentinel data, processed by satlapse.</li>
+      <li>Landsat imagery courtesy of the U.S. Geological Survey.</li>
+      <li>Map data © OpenStreetMap contributors; tiles by OpenFreeMap / OpenMapTiles.</li>
+      <li>Satellite map layer: Sentinel-2 cloudless 2016 by EOX IT Services GmbH (CC BY 4.0).</li>
+      <li>Place search by Nominatim / OpenStreetMap.</li>
+    </ul>
+  </div>
+</dialog>
+</body>
+</html>
