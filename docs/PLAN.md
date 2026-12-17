@@ -1,6 +1,6 @@
 # satlapse — project plan
 
-Status: **draft for review** · Phase 1 of 3 (Plan → Design → Implement) · 2026-12-17
+Status: **approved** 2026-12-17 · Phase 1 of 3 (Plan → Design → Implement). Design: [ARCHITECTURE.md](ARCHITECTURE.md), [UI mockup](design/README.md)
 
 ## 1. Vision
 
@@ -70,7 +70,7 @@ Accounts, a cloud-hosted service, multi-user use, mobile apps.
 
 We don't use Google imagery or tiles (their terms forbid this kind of use), and we don't use anything that needs scraping.
 
-## 6. Technology (proposal; confirmed in the design phase)
+## 6. Technology (confirmed in [ARCHITECTURE.md](ARCHITECTURE.md))
 
 | Part | Choice | Licence | Why |
 |---|---|---|---|
@@ -81,8 +81,8 @@ We don't use Google imagery or tiles (their terms forbid this kind of use), and 
 | Server | FastAPI + Uvicorn, bound to 127.0.0.1 only; live progress via Server-Sent Events | MIT / BSD | Small and well known. |
 | Front end | **No build step:** plain ES modules, small vendored libraries | | Nobody needs Node to run or edit the page. |
 | Map | **MapLibre GL JS** | BSD-3 | Vector tiles look crisp in dark mode, and the drag/resize box is easy to build. |
-| MP4 | **Browser WebCodecs** + a small MP4 muxer library (MIT or MPL), with FFmpeg as an optional server-side fallback if installed | | No bundled codec: the browser's own encoder does the work. |
-| Storage | Files under `output/` (cache, runs) and `places.json` | | No database needed. |
+| MP4 | **Browser WebCodecs** + mediabunny muxer, with FFmpeg as an optional server-side fallback if installed | MPL-2.0 | No bundled codec: the browser's own encoder does the work. |
+| Storage | Files under `./data` (cache, runs, `places.json`), overridable with `SATLAPSE_DATA_DIR` | | No database needed. |
 | Tests | pytest with fakes, no network; GitHub Actions on Windows (plus Linux, cheap) | MIT | |
 
 ## 7. Lessons carried over from the POC

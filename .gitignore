@@ -10,6 +10,7 @@ dist/
 
 # satlapse outputs and caches
 output/
+data/
 
 # Secrets and local settings
 .env
