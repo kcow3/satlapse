@@ -25,6 +25,8 @@ def make_scene(p: Pass, shape: tuple[int, int], kind: str = "clear") -> Scene:
     quality = np.full(shape, VEGETATION, np.uint8)
     if kind == "cloudy":
         quality[: h // 2] = CLOUD_HIGH
+    elif kind == "cloudy-bottom":
+        quality[h // 2:] = CLOUD_HIGH
     elif kind == "speck":  # one small solid cloud, under the 5% total
         quality[h // 2: h // 2 + 20, w // 2: w // 2 + 20] = CLOUD_HIGH
     elif kind == "edge":  # the satellite saw only part of the box
@@ -37,7 +39,7 @@ def make_scene(p: Pass, shape: tuple[int, int], kind: str = "clear") -> Scene:
 
 
 class FakeSource:
-    """Passes carry their kind in items[0]: clear, cloudy, speck, edge, flaky (fails once), broken (always fails)."""
+    """Passes carry their kind in items[0]: clear, cloudy, cloudy-bottom, speck, edge, flaky (fails once), broken (always fails)."""
 
     info = SENTINEL2
 
@@ -59,7 +61,7 @@ class FakeSource:
             if kind == "broken" or (kind == "flaky" and p.id not in self._failed_once):
                 self._failed_once.add(p.id)
                 raise ConnectionError("connection reset")
-        return make_scene(p, grid.shape, kind if kind in ("cloudy", "speck", "edge") else "clear")
+        return make_scene(p, grid.shape, kind if kind in ("cloudy", "cloudy-bottom", "speck", "edge") else "clear")
 
     def pass_megabytes(self, grid):
         return 2.0

@@ -46,13 +46,13 @@ src/satlapse/
     base.py               ImagerySource protocol, Pass, Scene, Quality classes
     registry.py           available sources by key
     sentinel2.py          Planetary Computer (Earth Search fallback), BOA offset
-    landsat.py            Planetary Computer Collection 2 L2, QA_PIXEL → quality classes
+    landsat.py            Planetary Computer Collection 2 L2 (Landsat 4–9), QA_PIXEL → quality classes, Landsat 7 stripes
   catalog.py              finds passes through a source; search results reused for an hour; season applied after
   cache.py                per-pass scene cache (atomic writes), lookup by grid
   estimate.py             search-only preview: passes, expected clear frames, size, time, buckets, warnings
   pipeline.py             a run: find, download (4 workers, retries), check clouds, make frames; progress + cancel
-  clouds.py               cloud screening, cloud cores, persistent false flags, duplicates
-  composite.py            monthly / yearly blends (whole observation per pixel), gap fill
+  clouds.py               cloud screening, cloud cores, same-day duplicates
+  blend.py                monthly / yearly blends (whole observation per pixel), gap fill
   views.py                band views and indices, colour ramps, legends, plain-language text
   render.py               frame images (upscale, date + credit stamps)
   compose.py              export sequence: output size, title card, crossfade blends, hold
@@ -97,13 +97,13 @@ class ImagerySource(Protocol):
 
 | Stage | What happens | Progress shown |
 |---|---|---|
-| 1. Find passes | Source search (cached from the preview), season filter, scene-cloud limit | passes found |
+| 1. Find passes | Source search (cached from the preview), season filter, scene-cloud limit. Blends keep the 8 clearest passes per period (catalogue cloud cover) | passes found |
 | 2. Download | Missing passes only, 4 parallel workers, retry with backoff; only the box is read (windowed COG reads via odc-stac / rasterio) | n / total |
-| 3. Check clouds | Quality map → bad fraction and opaque-cloud **cores**; persistent false flags cleared per year (Landsat); duplicates per date | left out so far |
-| 4. Make frames | Dates mode: one frame per kept pass. Blends: per-pixel whole-observation pick closest to the blue reference, gap fill. Render each frame in the chosen view, plus a thumbnail and per-frame index means | n / total |
+| 3. Check clouds | Quality map → bad fraction and opaque-cloud **cores**; duplicates per date. A blend is checked the same way after blending | left out so far |
+| 4. Make frames | Dates mode: one frame per pass. Blends: per pixel, the whole observation (all bands of one pass) whose blue is closest to the clear passes' median; where no pass was clear, the same pick among every pass that saw it, marked as cloud. Render each frame in the chosen view, plus a thumbnail | n / total |
 
 - **Cancellation:** the job checks a cancel flag between items and stops within about a second. Downloaded passes stay in the cache.
-- **Memory:** frames are produced one at a time. Blends stream a period at a time and use at most 24 reference dates, so memory depends on box size, not run length. A guard still refuses runs whose single periods would not fit.
+- **Memory:** frames are produced one at a time. Blends load one period at a time, at most 16 passes, and gather one band at a time, so memory depends on box size, not run length (the largest box, 25 km of Sentinel-2 with 16 passes: about 0.75 GB at the peak, 2 s per blend).
 - **Re-render** (another view, frames mode or cloud setting) is a new, short job over cached scenes. Nothing is downloaded again.
 - **Frame review** is just state: `run.json` holds each frame's automatic verdict and reason, plus your include/exclude choice. Changing it re-renders nothing.
 
@@ -212,6 +212,8 @@ Checked 2026-12-17 (PyPI / npm metadata, wheel contents). Exact versions are pin
 | 2026-12-17 | Data in `./data` by default, overridable with `SATLAPSE_DATA_DIR` |
 | 2026-12-17 | rasterio/GDAL accepted with its bundled LGPL native libraries, documented in third-party notices |
 | 2026-12-17 | EOX satellite basemap: 2016 layer only (CC BY 4.0) |
+| 2026-12-18 | Blends download only the 8 clearest passes per period: a 40-year yearly Landsat blend reads about 250 passes, not 1 000 |
+| 2026-12-18 | Landsat comes from Planetary Computer only; other copies are "requester pays" and need a paid cloud account. Landsat 7 after May 2003 loads with its stripes as no data |
 | 2026-12-18 | Browser MP4s are a constant 30 fps (each picture repeated), for players and sharing apps that dislike variable frame rates |
 | 2026-12-18 | Title card text uses a font already on the computer; nothing is bundled, and text falls back to plain letters |
 | 2026-12-18 | Closing the app cancels a running job; runs left "running" in run.json show as cancelled |

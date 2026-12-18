@@ -60,6 +60,7 @@ def get_source(key: str) -> SourceInfo:
 # so starting the app stays quick.
 ENGINES: dict[str, str] = {
     "sentinel-2": "satlapse.sources.sentinel2:Sentinel2",
+    "landsat": "satlapse.sources.landsat:Landsat",
 }
 _engines: dict[str, object] = {}
 _engines_lock = threading.Lock()

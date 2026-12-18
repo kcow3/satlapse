@@ -1,5 +1,6 @@
 """Cache, catalog, render, runs, pipeline and estimate, with the fake source (no network)."""
 
+import functools
 import json
 import threading
 from datetime import date
@@ -10,6 +11,7 @@ from fakes import AREA, FakeSource, engines_for, make_pass, make_scene
 from PIL import Image
 
 from satlapse.area import Area
+from satlapse.blend import select
 from satlapse.cache import SceneCache
 from satlapse.catalog import Catalog
 from satlapse.estimate import buckets, estimate
@@ -92,9 +94,8 @@ def test_catalog_expires(world):
     assert src.searches == 2
 
 
-def test_landsat_is_not_ready_yet(world):
-    with pytest.raises(NotAvailable, match="later update"):
-        world[1].passes("landsat", Area(**AREA), date(2000, 1, 1), date(2001, 1, 1))
+def test_landsat_has_an_engine(world):
+    assert world[1].engine("landsat").info.key == "landsat"
 
 
 # ---------------------------------------------------------------- render
@@ -190,9 +191,7 @@ def test_nothing_found_is_a_readable_error(world):
         world[4].run(config(start=date(2025, 1, 1), end=date(2025, 2, 1)))
 
 
-def test_blends_and_other_views_are_not_ready_yet(world):
-    with pytest.raises(NotAvailable, match="later update"):
-        world[4].run(config(mode="monthly"))
+def test_other_views_are_not_ready_yet(world):
     with pytest.raises(NotAvailable, match="later update"):
         world[4].run(config(view="plants"))
 
@@ -232,16 +231,29 @@ def test_estimate_before_and_after_download(world):
 def test_estimate_messages(world):
     src, catalog, cache, *_ = world
     e = estimate(config(mode="yearly"), catalog, cache)
-    assert e["unit"] == "years" and e["expected"] == 1
+    assert e["unit"] == "years" and e["expected"] == 1 and e["runnable"]
+    assert any("Very few" in m["text"] for m in e["messages"])
+    e = estimate(config(view="plants"), catalog, cache)
     assert not e["runnable"]
     assert any(m["kind"] == "info" and "later update" in m["text"] for m in e["messages"])
-    assert any("Very few" in m["text"] for m in e["messages"])
 
     small = config(area={**AREA, "width_km": 1})
     assert any("Small area" in m["text"] for m in estimate(small, catalog, cache)["messages"])
 
-    e = estimate(config(source="landsat", start=date(2000, 1, 1), end=date(2001, 1, 1)), catalog, cache)
-    assert e["messages"][0]["kind"] == "err" and "Landsat" in e["messages"][0]["text"]
+
+
+def test_estimate_for_blends(world, monkeypatch):
+    src, catalog, cache, *_ = world
+    monkeypatch.setattr("satlapse.estimate.select", functools.partial(select, per_period=1))
+    e = estimate(config(mode="monthly"), catalog, cache)
+    assert (e["passes"], e["used"], e["unit"], e["expected"]) == (7, 3, "months", 3)
+    assert e["download_mb"] == 6.0  # only the used passes are downloaded
+    assert sum(b["clear"] + b["cloudy"] for b in e["buckets"]) == 7  # the chart shows every pass
+
+    # two partly cloudy passes in one month can still make a clear blend
+    src.passes[:] = [make_pass("2026-01-05", cloud=20), make_pass("2026-01-15", cloud=20)]
+    e = estimate(config(mode="monthly", end=date(2026, 1, 31)), catalog, cache)
+    assert e["expected"] == 1
 
 
 def test_buckets_by_year_for_long_spans():

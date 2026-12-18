@@ -149,7 +149,7 @@ def run_work(pipeline: Pipeline, config: RunConfig) -> Callable[[Job], dict]:
                 job.update(**changes)
 
         data = pipeline.run(config, progress=progress, cancel=job.cancel)
-        return {"run_id": data["id"], "stats": data["stats"]}
+        return {"run_id": data["id"], "stats": data["stats"], "mode": config.mode}
 
     return work
 

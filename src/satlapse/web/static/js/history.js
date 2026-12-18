@@ -32,7 +32,8 @@ export class History {
     $('#runs').innerHTML = this.runs.map((r) => {
       const span = monthYear(r.start) === monthYear(r.end) ? monthYear(r.start) : `${monthYear(r.start)} – ${monthYear(r.end)}`;
       const season = r.months.length ? ` · ${seasonLabel(r.months)}` : '';
-      const frames = r.frames ? ` · ${fmtInt(r.included)} of ${fmtInt(r.frames)} frames` : '';
+      const unit = { monthly: 'months', yearly: 'years' }[r.mode] || 'frames';
+      const frames = r.frames ? ` · ${fmtInt(r.included)} of ${fmtInt(r.frames)} ${unit}` : '';
       let status = STATUS[r.status] || r.status;
       if (r.status === 'running' && job?.run_id === r.id) status = `Making… ${Math.round(job.percent)}%`;
       const img = r.thumb ? `<img src="${r.thumb}" alt="" loading="lazy">` : '<span class="no-thumb"></span>';

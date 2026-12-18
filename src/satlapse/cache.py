@@ -72,10 +72,14 @@ class SceneCache:
 
     def load_quality(self, source: str, grid: Grid, pass_id: str) -> np.ndarray | None:
         """Only the quality map: enough for the preview, and quick."""
+        return self.load_array(source, grid, pass_id, "quality")
+
+    def load_array(self, source: str, grid: Grid, pass_id: str, name: str) -> np.ndarray | None:
+        """One band (or "quality") of a cached pass; each is stored separately, so this reads only it."""
         path = self.path(source, grid, pass_id)
         try:
             with np.load(path) as z:
-                q = z["quality"]
+                a = z[name]
         except (OSError, KeyError, ValueError, zipfile.BadZipFile):
             return None
-        return q if q.shape == grid.shape else None
+        return a if a.shape == grid.shape else None

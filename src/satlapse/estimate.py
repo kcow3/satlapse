@@ -7,8 +7,10 @@ for a small box, so the preview says "about".
 
 from __future__ import annotations
 
+from collections import Counter
 from datetime import date
 
+from satlapse.blend import select
 from satlapse.cache import SceneCache
 from satlapse.catalog import Catalog
 from satlapse.clouds import screen
@@ -19,8 +21,9 @@ from satlapse.sources import NotAvailable
 # Scene cloud cover (percent) under which a pass is likely clear over a small box. Calibrated on a
 # real year (Pretoria, 60 passes): 8% predicted 42 clear passes where the cloud check kept 42.
 LIKELY_CLEAR = {"relaxed": 15.0, "balanced": 8.0, "strict": 3.0}
-SECONDS_PER_DOWNLOAD = 3.5  # one pass on one worker (measured: 60 passes of a 3 km box in 52 s on 4)
+SECONDS_PER_DOWNLOAD = 3.5  # one pass on one worker, unless the source says otherwise
 SECONDS_PER_FRAME = 0.2
+PARTLY_CLEAR = 3  # a blend can be clear from two passes this many times cloudier than "likely clear"
 SOFT_PIXELS = 150
 MANY_FRAMES = 300
 MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
@@ -47,7 +50,7 @@ def buckets(config: RunConfig, statuses: list[tuple[date, bool]]) -> list[dict]:
 
 
 def estimate(config: RunConfig, catalog: Catalog, cache: SceneCache) -> dict:
-    result = {"passes": 0, "cached": 0, "expected": 0, "unit": "clear frames", "download_mb": 0.0,
+    result = {"passes": 0, "used": 0, "cached": 0, "expected": 0, "unit": "clear frames", "download_mb": 0.0,
               "seconds": 0, "buckets": [], "messages": [], "runnable": False}
     try:
         engine = catalog.engine(config.source)
@@ -56,36 +59,46 @@ def estimate(config: RunConfig, catalog: Catalog, cache: SceneCache) -> dict:
         return result
 
     grid = config.area.grid(engine.info.resolution_m)
-    passes = catalog.passes(config.source, config.area, config.start, config.end, config.months)
+    found = catalog.passes(config.source, config.area, config.start, config.end, config.months)
+    passes = found if config.mode == "dates" else select(found, config.mode)  # only these are downloaded
 
     statuses: list[tuple[date, bool]] = []
+    partly: list[date] = []  # cloudy passes that could still help a blend
     cached = 0
-    for p in passes:
+    likely = LIKELY_CLEAR[config.strict]
+    used = {p.id for p in passes}
+    for p in found:  # the chart shows every pass; only the used ones are downloaded
         quality = cache.load_quality(config.source, grid, p.id) if cache.has(config.source, grid, p.id) else None
         if quality is not None:
-            cached += 1
-            clear = screen(quality, config.strict).keep
+            cached += p.id in used
+            verdict = screen(quality, config.strict)
+            clear, some = verdict.keep, verdict.bad < 0.5
         else:
-            clear = p.scene_cloud <= LIKELY_CLEAR[config.strict]
+            clear, some = p.scene_cloud <= likely, p.scene_cloud <= likely * PARTLY_CLEAR
         statuses.append((p.date, clear))
+        if some and not clear:
+            partly.append(p.date)
 
     if config.mode == "dates":
         expected, unit = len({d for d, c in statuses if c}), "clear frames"  # one frame per day
     else:
         fmt = "%Y-%m" if config.mode == "monthly" else "%Y"
-        expected = len({d.strftime(fmt) for d, c in statuses if c})
+        periods = {d.strftime(fmt) for d, c in statuses if c}
+        two_partly = [k for k, n in Counter(d.strftime(fmt) for d in partly).items() if n >= 2]
+        expected = len(periods | set(two_partly))
         unit = "months" if config.mode == "monthly" else "years"
 
     missing = len(passes) - cached
     result.update(
-        passes=len(passes), cached=cached, expected=expected, unit=unit,
+        passes=len(found), used=len(passes), cached=cached, expected=expected, unit=unit,
         download_mb=round(missing * engine.pass_megabytes(grid), 1),
-        seconds=round(missing * SECONDS_PER_DOWNLOAD / WORKERS + len(passes) * SECONDS_PER_FRAME),
+        seconds=round(missing * getattr(engine, "seconds_per_pass", SECONDS_PER_DOWNLOAD) / WORKERS
+                      + len(passes) * SECONDS_PER_FRAME),
         buckets=buckets(config, statuses),
     )
 
     msgs = result["messages"]
-    if not passes:
+    if not found:
         msgs.append(_msg("warn", "No passes found for this box and time span. Try a longer span or all months."))
     elif expected < 3:
         msgs.append(_msg("warn", "Very few clear frames expected. Try a longer time span, all months, "

@@ -1,5 +1,7 @@
 """A run from start to finish: find passes, download what is missing, check clouds, make frames.
 
+A frame is one pass ("Every clear pass") or a blend of every pass in a month or year.
+
 Shared by the command line and the web app's job runner. It reports progress through a
 callback and stops between items when the cancel event is set. Downloaded
 passes stay in the cache, so a cancelled or repeated run never downloads them again.
@@ -15,13 +17,14 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from datetime import datetime
 
+from satlapse import blend
 from satlapse.cache import SceneCache
 from satlapse.catalog import Catalog
-from satlapse.clouds import screen
+from satlapse.clouds import pct, screen
 from satlapse.models import RunConfig
 from satlapse.render import frame_image, natural, thumbnail
 from satlapse.runs import RunStore
-from satlapse.sources import NotAvailable, Pass
+from satlapse.sources import NotAvailable, Pass, Scene
 from satlapse.views import VIEWS
 
 log = logging.getLogger(__name__)
@@ -30,8 +33,7 @@ WORKERS = 4
 ATTEMPTS = 3
 BACKOFF = 2.0  # seconds, doubled per retry
 
-# What the engine can make so far; the rest arrives in later milestones.
-RUNNABLE_MODES = {"dates"}
+# What the engine can make so far; the other views arrive in a later milestone.
 RUNNABLE_VIEWS = {"natural"}
 
 
@@ -54,8 +56,6 @@ class Progress:
 
 
 def check_runnable(config: RunConfig) -> None:
-    if config.mode not in RUNNABLE_MODES:
-        raise NotAvailable("Monthly and yearly blends arrive in a later update. Use \"Every clear pass\" for now.")
     if config.view not in RUNNABLE_VIEWS:
         raise NotAvailable(f"The {VIEWS[config.view].name} view arrives in a later update. "
                            "Use Natural colour for now.")
@@ -95,9 +95,10 @@ class Pipeline:
         grid = config.area.grid(engine.info.resolution_m)
 
         report(Progress("find", 0, 0, "Finding passes"))
-        passes = self.catalog.passes(config.source, config.area, config.start, config.end, config.months)
-        if not passes:
+        found = self.catalog.passes(config.source, config.area, config.start, config.end, config.months)
+        if not found:
             raise RunError("No passes found for this box and time span. Try a longer span or all months.")
+        passes = found if config.mode == "dates" else blend.select(found, config.mode)
         if cancel.is_set():
             raise Cancelled
 
@@ -110,11 +111,12 @@ class Pipeline:
             "config": config.model_dump(mode="json"),
             "source": {"key": engine.info.key, "name": engine.info.name, "resolution_m": engine.info.resolution_m},
             "grid": {"epsg": grid.epsg, "width": grid.width, "height": grid.height, "id": grid.id},
-            "stats": {"passes": len(passes)},
+            "stats": {"passes": len(found)},
             "frames": [],
         }
         self.store.write(run_id, data)
-        report(Progress("find", len(passes), len(passes), f"{len(passes)} passes found", run_id=run_id))
+        note = f"{len(found)} passes found" + (f", using the clearest {len(passes)}" if len(passes) < len(found) else "")
+        report(Progress("find", len(found), len(found), note, run_id=run_id))
         try:
             self.cache.prepare(config.source, grid)
             missing = [p for p in passes if not self.cache.has(config.source, grid, p.id)]
@@ -122,38 +124,17 @@ class Pipeline:
             failed = self._download(engine, grid, missing, len(passes), report, cancel)
             download_seconds = time.monotonic() - t0
 
-            frames: list[dict] = []
-            kept = 0
-            for i, p in enumerate(passes):
-                if cancel.is_set():
-                    raise Cancelled
-                if p.id in failed:
-                    continue
-                scene = self.cache.load(config.source, grid, p.id)
-                if scene is None:
-                    failed[p.id] = "The downloaded file could not be read"
-                    continue
-                verdict = screen(scene.quality, config.strict)
-                label = p.date.isoformat()
-                img = frame_image(natural(scene), label, engine.info.credit(p.date.year))
-                img.save(folder / "frames" / f"{p.id}.png")
-                thumbnail(img).save(folder / "thumbs" / f"{p.id}.webp", quality=82)
-                kept += verdict.keep
-                frame = {
-                    "id": p.id, "date": label, "label": label, "platform": p.platform,
-                    "scene_cloud": p.scene_cloud, "include": verdict.keep, **verdict.to_json(),
-                    "image": f"frames/{p.id}.png", "thumb": f"thumbs/{p.id}.webp",
-                }
-                frames.append(frame)
-                report(Progress("frames", i + 1, len(passes), f"{kept} clear so far", run_id=run_id, frame=frame))
-
+            make = self._pass_frames if config.mode == "dates" else self._blend_frames
+            frames = make(config, engine, grid, passes, failed, folder,
+                          lambda done, total, kept, frame: report(Progress(
+                              "frames", done, total, f"{kept} clear so far", run_id=run_id, frame=frame)),
+                          cancel)
             if not frames:
                 raise RunError("Could not download any imagery. Check your internet connection and try again.")
-            mark_same_day(frames)
             kept = sum(f["keep"] for f in frames)
             data["frames"] = frames
             data["stats"] = {
-                "passes": len(passes), "cached": len(passes) - len(missing),
+                "passes": len(found), "used": len(passes), "cached": len(passes) - len(missing),
                 "downloaded": len(missing) - len(failed), "failed": failed,
                 "kept": kept, "dropped": len(frames) - kept,
                 "download_seconds": round(download_seconds, 1),
@@ -170,6 +151,83 @@ class Pipeline:
         finally:
             self.store.write(run_id, data)
         return data
+
+    def _frame(self, folder, engine, scene, key: str, label: str, year: int) -> dict:
+        """Save the frame and its thumbnail; return the file part of the frame's record."""
+        img = frame_image(natural(scene), label, engine.info.credit(year))
+        img.save(folder / "frames" / f"{key}.png")
+        thumbnail(img).save(folder / "thumbs" / f"{key}.webp", quality=82)
+        return {"image": f"frames/{key}.png", "thumb": f"thumbs/{key}.webp"}
+
+    def _pass_frames(self, config, engine, grid, passes, failed, folder, report, cancel) -> list[dict]:
+        """One frame per pass."""
+        frames: list[dict] = []
+        kept = 0
+        gap_reason = getattr(engine, "gap_reason", lambda p: None)
+        for i, p in enumerate(passes):
+            if cancel.is_set():
+                raise Cancelled
+            if p.id in failed:
+                continue
+            scene = self.cache.load(config.source, grid, p.id)
+            if scene is None:
+                failed[p.id] = "The downloaded file could not be read"
+                continue
+            verdict = screen(scene.quality, config.strict).to_json()
+            if verdict["why"] == "gaps" and (why := gap_reason(p)):
+                verdict["reason"] = why
+            label = p.date.isoformat()
+            kept += verdict["keep"]
+            frame = {"id": p.id, "date": label, "label": label, "platform": p.platform,
+                     "scene_cloud": p.scene_cloud, "include": verdict["keep"], **verdict,
+                     **self._frame(folder, engine, scene, p.id, label, p.date.year)}
+            frames.append(frame)
+            report(i + 1, len(passes), kept, frame)
+        mark_same_day(frames)
+        return frames
+
+    def _blend_frames(self, config, engine, grid, passes, failed, folder, report, cancel) -> list[dict]:
+        """One frame per month or year, blended from the clearest passes in it."""
+        groups = blend.group([p for p in passes if p.id not in failed], config.mode)
+        frames: list[dict] = []
+        kept = 0
+        for i, (period, group) in enumerate(groups):
+            if cancel.is_set():
+                raise Cancelled
+            qualities = {p.id: q for p in group
+                         if (q := self.cache.load_quality(config.source, grid, p.id)) is not None}
+            chosen = blend.pick(qualities)
+            if not chosen:
+                continue
+            used = [p for p in group if p.id in chosen]
+
+            def band(name: str, ids=chosen) -> list:
+                arrays = [self.cache.load_array(config.source, grid, pid, name) for pid in ids]
+                if any(a is None for a in arrays):
+                    raise RunError("A downloaded file could not be read. Run it again to download it anew.")
+                return arrays
+
+            bands, quality = blend.combine([qualities[pid] for pid in chosen], band)
+            scene = Scene(pass_id=period.key, acquired=min(p.acquired for p in used), platform=blend.platforms(used),
+                          scene_cloud=round(sum(p.scene_cloud for p in used) / len(used), 2),
+                          bands=bands, quality=quality)
+            del qualities
+            verdict = screen(scene.quality, config.strict).to_json()
+            n = len(chosen)
+            passes_word = f"{n} pass{'' if n == 1 else 'es'}"
+            if verdict["keep"]:
+                verdict["reason"] = f"Blend of {passes_word}" + (f" ({pct(verdict['bad'])} cloud left)"
+                                                                 if verdict["bad"] >= 0.005 else "")
+            else:
+                verdict["reason"] = f"{verdict['reason']}, even blending {passes_word}"
+            kept += verdict["keep"]
+            frame = {"id": period.key, "date": period.first.isoformat(), "label": period.label,
+                     "platform": scene.platform, "scene_cloud": scene.scene_cloud, "passes": len(group),
+                     "blended": chosen, "include": verdict["keep"], **verdict,
+                     **self._frame(folder, engine, scene, period.key, period.label, period.first.year)}
+            frames.append(frame)
+            report(i + 1, len(groups), kept, frame)
+        return frames
 
     def _download(self, engine, grid, missing: list[Pass], total: int,
                   report: Callable[[Progress], None], cancel: threading.Event) -> dict[str, str]:

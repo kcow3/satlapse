@@ -308,7 +308,7 @@ details.adv .adv-body { display: grid; gap: 14px; padding-bottom: 16px; }
 /* ---------- Studio ---------- */
 
 #page-studio { grid-template-columns: 1fr 360px; }
-.studio-main { display: grid; grid-template-rows: auto 1fr auto; min-height: 0; min-width: 0; }
+.studio-main { display: grid; grid-template-rows: auto 1fr auto; grid-template-columns: minmax(0, 1fr); min-height: 0; min-width: 0; }
 .studio-bar { display: flex; align-items: center; gap: 14px; padding: 12px 18px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .studio-title { min-width: 0; flex: 1; }
 .studio-title h1 { font: 600 17px/1.25 var(--font-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

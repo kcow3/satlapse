@@ -38,6 +38,12 @@ def test_build_config_defaults_and_overrides(tmp_path):
     c = cli.build_config(args, settings)
     assert c.name == "Hartbeespoort Dam" and c.area.aspect == "1:1" and c.area.width_km == 14
     assert c.months == [6, 7, 8] and c.start == date(2026, 1, 1)
+    assert c.mode == "dates"
+
+    args = cli.build_parser().parse_args(["run", "--source", "landsat", "--start", "1990-01-01"])
+    assert cli.build_config(args, settings).mode == "yearly"  # Landsat's usual frames
+    args = cli.build_parser().parse_args(["run", "--source", "landsat", "--frames", "monthly", "--start", "1990-01-01"])
+    assert cli.build_config(args, settings).mode == "monthly"
 
 
 def test_unknown_place_and_bad_dates_exit_2(tmp_path, monkeypatch, capsys):

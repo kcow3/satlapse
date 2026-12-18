@@ -38,6 +38,8 @@ def _add_area_args(p: argparse.ArgumentParser) -> None:
     g.add_argument("--start", type=date.fromisoformat, metavar="YYYY-MM-DD", help="first day (default: a year ago)")
     g.add_argument("--end", type=date.fromisoformat, metavar="YYYY-MM-DD", help="last day (default: today)")
     g.add_argument("--months", metavar="M,M,...", help="season, e.g. 6,7,8 for June to August (default: all year)")
+    g.add_argument("--frames", choices=["dates", "monthly", "yearly"],
+                   help="every clear pass, or one blend per month or year (default: dates for Sentinel-2, yearly for Landsat)")
     g.add_argument("--strict", choices=["relaxed", "balanced", "strict"], default="balanced", help="cloud check")
 
 
@@ -111,8 +113,13 @@ def build_config(args: argparse.Namespace, settings: Settings):
     for key, value in (("lat", args.lat), ("lon", args.lon), ("width_km", args.width), ("aspect", args.aspect)):
         if value is not None:
             base["area"][key] = value
-    if args.source:
+    if args.source and args.source != base["source"]:
+        from satlapse.sources import get_source
+
         base["source"] = args.source
+        base["mode"] = get_source(args.source).default_mode
+    if args.frames:
+        base["mode"] = args.frames
     end = args.end or date.today()
     months = [int(m) for m in args.months.split(",") if m.strip()] if args.months else []
     return RunConfig(**base, start=args.start or end - timedelta(days=365), end=end, months=months,
@@ -143,8 +150,9 @@ def imagery_command(args: argparse.Namespace, settings: Settings) -> int:
     catalog = Catalog()
     cache = SceneCache(settings.data_dir / "cache")
     months = f", months {','.join(map(str, config.months))}" if config.months else ""
+    frames = {"dates": "every clear pass", "monthly": "one per month", "yearly": "one per year"}[config.mode]
     print(f"{config.title}: {config.area.width_km:g} km wide, {config.area.aspect}, {config.source}, "
-          f"{config.start} to {config.end}{months}")
+          f"{config.start} to {config.end}{months}, {frames}")
     try:
         if args.command == "estimate":
             return _print_estimate(config, catalog, cache)
@@ -180,7 +188,8 @@ def _run(config, catalog, cache, store) -> int:
             elif p.done == p.total or p.done % 10 == 0:
                 print(f"    {p.done}/{p.total}")
         elif p.stage == "frames" and (p.done == p.total or last["stage"] != "frames"):
-            print(f"  Checking clouds and making frames... {p.done}/{p.total}, {p.message}")
+            what = "making frames" if config.mode == "dates" else "blending"
+            print(f"  Checking clouds and {what}... {p.done}/{p.total}, {p.message}")
         last["stage"] = p.stage
         sys.stdout.flush()
 
@@ -193,8 +202,10 @@ def _run(config, catalog, cache, store) -> int:
         print(f"satlapse: {e}")
         return 1
     s = data["stats"]
-    print(f"Done in {s['seconds']:g} s: {s['kept']} clear frames, {s['dropped']} left out "
-          f"(from {s['passes']} passes; {s['cached']} were already downloaded).")
+    unit = {"dates": "frames", "monthly": "months", "yearly": "years"}[config.mode]
+    used = f", using the clearest {s['used']}" if s["used"] < s["passes"] else ""
+    print(f"Done in {s['seconds']:g} s: {s['kept']} clear {unit}, {s['dropped']} left out "
+          f"(from {s['passes']} passes{used}; {s['cached']} were already downloaded).")
     for pass_id, why in s["failed"].items():
         print(f"  Could not download {pass_id}: {why}")
     print(f"Frames: {store.path(data['id']) / 'frames'}")

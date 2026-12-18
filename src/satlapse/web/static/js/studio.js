@@ -23,8 +23,14 @@ const FORMAT_NAMES = { mp4: 'MP4', webp: 'WebP', gif: 'GIF', zip: 'ZIP' };
 const WHY_SHORT = { cloud: 'cloud', core: 'cloud', gaps: 'gaps', 'same-day': 'same day', you: 'by you' };
 
 const dateOf = (f) => new Date(`${f.date}T00:00:00Z`);
-const shortDate = (f) => dateOf(f).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit', timeZone: 'UTC' });
-const longDate = (f) => dateOf(f).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+// A blend covers a month ("2025-06") or a year ("2025"); its label is what the frame shows.
+const blendOf = (f) => (Array.isArray(f.blended) ? (f.id.length === 7 ? 'month' : 'year') : null);
+const shortDate = (f) => (blendOf(f) ? f.label : dateOf(f).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit', timeZone: 'UTC' }));
+const longDate = (f) => {
+  const kind = blendOf(f);
+  if (kind === 'year') return f.label;
+  return dateOf(f).toLocaleDateString('en-GB', { ...(kind ? {} : { day: 'numeric' }), month: 'long', year: 'numeric', timeZone: 'UTC' });
+};
 const monthYear = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
 export const fmtBytes = (b) => (b < 1e6 ? `${Math.max(1, Math.round(b / 1e3))} KB` : `${(b / 1e6).toFixed(1)} MB`);
 
@@ -250,7 +256,8 @@ export class Studio {
     this.app.estimate?.updateMake();
     if (j.status === 'done') {
       const kept = j.result?.stats?.kept ?? 0;
-      toast(`Timelapse ready: ${kept} clear frames. Check them, then export.`, mine || page ? {} : { action: { label: 'Open', onClick: () => { location.hash = `#studio/${j.run_id}`; } } });
+      const unit = { monthly: 'months', yearly: 'years' }[j.result?.mode] || 'frames';
+      toast(`Timelapse ready: ${kept} clear ${unit}. Check them, then export.`, mine || page ? {} : { action: { label: 'Open', onClick: () => { location.hash = `#studio/${j.run_id}`; } } });
       if (mine) { this.live = false; this.open(j.run_id); }
     } else if (j.status === 'cancelled') {
       toast('Cancelled. Imagery downloaded so far is kept, so trying again is quicker.', { kind: 'info' });
@@ -287,7 +294,9 @@ export class Studio {
       download: j.stage === 'download' ? `${fmtInt(j.done)} / ${fmtInt(j.total)}` : at > 1 ? (p.downloaded ? 'done' : 'already downloaded') : '',
       frames: j.stage === 'frames' ? `${fmtInt(j.done)} / ${fmtInt(j.total)}` : '',
     };
+    const blends = (this.run?.config?.mode || 'dates') !== 'dates';
     $('#stages').innerHTML = STAGES.map(([k, label], i) => {
+      if (k === 'frames' && blends) label = 'Blending passes and making frames';
       const cls = i < at ? 'done' : i === at ? 'active' : '';
       return `<li class="${cls}"><span class="s-ico"></span><span>${label}</span><span>${i <= at ? esc(counts[k] || '') : ''}</span></li>`;
     }).join('');

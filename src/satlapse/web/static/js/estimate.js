@@ -5,7 +5,7 @@ import { $, esc, icon, fmtInt } from './ui.js';
 
 const DELAY = 600; // ms after the last change
 
-const fmtSize = (mb) => (mb < 1 ? '<1 MB' : mb < 1000 ? `${Math.round(mb)} MB` : `${(mb / 1000).toFixed(1)} GB`);
+const fmtSize = (mb) => (mb === 0 ? 'None' : mb < 1 ? '<1 MB' : mb < 1000 ? `${Math.round(mb)} MB` : `${(mb / 1000).toFixed(1)} GB`);
 const fmtTime = (s) => (s < 60 ? '<1 min' : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`);
 
 export class Estimate {
@@ -66,7 +66,7 @@ export class Estimate {
     this.result = r;
     const msgs = [...errors.map((text) => ({ kind: 'err', text })), ...(r?.messages || [])];
     const blocked = msgs.some((m) => m.kind === 'err');
-    this.status(blocked ? 'Needs a change' : r ? (r.cached ? `${fmtInt(r.cached)} of ${fmtInt(r.passes)} already downloaded` : 'Estimate') : '');
+    this.status(blocked ? 'Needs a change' : r ? this._note(r) : '');
 
     const has = r && !blocked;
     $('#est-passes').textContent = has ? fmtInt(r.passes) : '–';
@@ -92,5 +92,14 @@ export class Estimate {
     const b = $('#make');
     b.disabled = !this.app.config.features.imagery || !this.ready || busy;
     b.title = busy ? 'A timelapse is being made. Wait for it, or cancel it in the Studio.' : '';
+  }
+
+  /** What is already downloaded. Blends use only the clearest passes of each period. */
+  _note(r) {
+    const used = r.used ?? r.passes;
+    const of = used < r.passes ? `Uses the clearest ${fmtInt(used)} of ${fmtInt(r.passes)}` : '';
+    if (r.cached && r.cached === used) return of ? `${of}, all downloaded` : 'All downloaded';
+    if (r.cached) return `${fmtInt(r.cached)} of ${fmtInt(used)} already downloaded`;
+    return of || 'Estimate';
   }
 }

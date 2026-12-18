@@ -129,6 +129,7 @@ def fuse(into: tuple[dict, np.ndarray] | None, add: tuple[dict, np.ndarray]) -> 
 
 class Sentinel2:
     info = SENTINEL2
+    seconds_per_pass = 3.5  # on one download worker (measured: 60 passes of a 3 km box in 52 s on 4)
 
     def __init__(self, open_client=None, max_scene_cloud: float = MAX_SCENE_CLOUD):
         self._open = open_client or _open_client
