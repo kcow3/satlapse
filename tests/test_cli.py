@@ -44,6 +44,8 @@ def test_build_config_defaults_and_overrides(tmp_path):
     assert cli.build_config(args, settings).mode == "yearly"  # Landsat's usual frames
     args = cli.build_parser().parse_args(["run", "--source", "landsat", "--frames", "monthly", "--start", "1990-01-01"])
     assert cli.build_config(args, settings).mode == "monthly"
+    args = cli.build_parser().parse_args(["run", "--view", "plants"])
+    assert cli.build_config(args, settings).view == "plants"
 
 
 def test_unknown_place_and_bad_dates_exit_2(tmp_path, monkeypatch, capsys):

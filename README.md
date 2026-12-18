@@ -9,10 +9,11 @@ as a small web app on your own computer, with no account or API key needed.
 > **Status: early development.** You can make timelapses from start to finish, with
 > Sentinel-2 (2017 to today) or Landsat (1984 to today), from every clear pass or as
 > monthly or yearly blends: frame a place, preview the clear frames, make it, review
-> the frames, and export MP4, WebP, GIF or a ZIP of frames. Other views and
-> before/after compare come next; see [the roadmap](#roadmap).
+> the frames, compare any two of them, show them as infrared, plant health, water or
+> built-up, and export MP4, WebP, GIF or a ZIP of frames. Share polish and a first
+> release come next; see [the roadmap](#roadmap).
 
-## What it will do
+## What it does
 
 - **Two satellites:** Sentinel-2 (10 m pixels, 2017 to today) for detail, and Landsat
   (30 m pixels, 1984 to today) for decades of change
@@ -21,7 +22,7 @@ as a small web app on your own computer, with no account or API key needed.
   plus a season filter
 - **Views explained in plain language:** natural colour, infrared, plant health, water,
   built-up areas
-- **Before/after compare** between two dates
+- **Before/after compare:** swipe between any two frames
 - **Share-ready export** as MP4, WebP or GIF, in 16:9, 1:1 or 9:16
 
 ## Quick start
@@ -85,6 +86,13 @@ When it is done:
   in the strip is ticked if it is in the video. Untick a frame with a cloud the check
   missed, or tick one back in. The X key does the same for the frame on screen.
   Leaving a frame out shows why, and **Details** sums up the reasons.
+- **Show as** another view at the top of the Studio: infrared, plant health, water or
+  built-up. The frames are redrawn from the imagery already downloaded, in seconds,
+  and your frame choices stay. Views with a colour scale carry its legend on every
+  frame, and **Details** explains what the colours mean. Exports use the view on
+  screen.
+- **Compare** puts two frames side by side under a divider you drag. Pick the before
+  and after frames below the picture; it starts with the first and the last.
 - **Export** in the panel on the right:
 
   | Format | Good for | Made by |
@@ -117,13 +125,12 @@ uv run satlapse run --place "My street" --start 2025-01-01 --end 2025-12-31
   blends; Landsat makes yearly blends unless you say otherwise.
 - `--months 6,7,8` keeps one season, and `--strict relaxed|balanced|strict` sets the
   cloud check.
+- `--view infrared|plants|water|builtup` colours the frames in another view.
 - Frames go to `data/runs/<date-time>/frames/` as PNGs. Each is stamped with its date
   and the imagery credit. `run.json` in the run folder says why any frame was left out.
   The run also shows in the app's History, ready to review and export.
 - Downloads are kept in `data/cache`. Running again, or with other settings, takes
   seconds and downloads nothing twice.
-- So far, runs use the Natural colour view. The other views follow in a later
-  milestone.
 
 `uv run satlapse run --help` lists every option.
 
@@ -180,8 +187,8 @@ uv run python -m pytest
 | M3 | Sentinel-2 engine: estimate, download, cloud screening, frames | done |
 | M4 | Runs in the app: progress, frame review, player, export | done |
 | M5 | Landsat, season filter, monthly and yearly blends | done |
-| M6 | Views with explanations, before/after compare | next |
-| M7 | Share polish and first release | |
+| M6 | Views with explanations, before/after compare | done |
+| M7 | Share polish and first release | next |
 
 ## Credits and attribution
 

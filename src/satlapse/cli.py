@@ -41,6 +41,8 @@ def _add_area_args(p: argparse.ArgumentParser) -> None:
     g.add_argument("--frames", choices=["dates", "monthly", "yearly"],
                    help="every clear pass, or one blend per month or year (default: dates for Sentinel-2, yearly for Landsat)")
     g.add_argument("--strict", choices=["relaxed", "balanced", "strict"], default="balanced", help="cloud check")
+    g.add_argument("--view", choices=["natural", "infrared", "plants", "water", "builtup"],
+                   help="how the frames are coloured (default natural)")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -120,6 +122,8 @@ def build_config(args: argparse.Namespace, settings: Settings):
         base["mode"] = get_source(args.source).default_mode
     if args.frames:
         base["mode"] = args.frames
+    if args.view:
+        base["view"] = args.view
     end = args.end or date.today()
     months = [int(m) for m in args.months.split(",") if m.strip()] if args.months else []
     return RunConfig(**base, start=args.start or end - timedelta(days=365), end=end, months=months,
