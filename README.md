@@ -6,10 +6,10 @@ Search for a place or drag a box on the map, pick a time span, and satlapse turn
 satellite passes over that area into a video you can watch, compare and share. It runs
 as a small web app on your own computer, with no account or API key needed.
 
-> **Status: early development.** In the app you can search for a place, frame it with
-> a video-shaped box, save it, and preview how many clear frames a time span will give.
-> The `satlapse run` command already downloads Sentinel-2 imagery and makes the frames.
-> Making the video inside the app comes next; see [the roadmap](#roadmap).
+> **Status: early development.** You can make Sentinel-2 timelapses from start to
+> finish: frame a place, preview the clear frames, make it, review the frames, and
+> export MP4, WebP, GIF or a ZIP of frames. Landsat, blends, other views and
+> before/after compare come next; see [the roadmap](#roadmap).
 
 ## What it will do
 
@@ -56,12 +56,43 @@ Your browser opens at <http://127.0.0.1:8000>. Stop the app with `Ctrl+C`.
 4. **Frames:** every clear pass, one per month or one per year.
 5. **View:** each one explains what you are looking at.
 
-Press the ☆ star to keep a place under **Places**.
+Press the ☆ star to keep a place under **Places**. Give the place a name before you
+make the video: exports are named after it.
 
 The **Preview** at the bottom of the panel updates as you change settings. It shows how
 many passes the satellite made, about how many clear frames to expect, and the download
 size and time, with a chart of clear and cloudy passes. Passes you have already
 downloaded are judged by the real cloud check, so the numbers become exact.
+
+### Making and exporting a timelapse
+
+Press **Make timelapse**. The **Studio** opens and shows the progress: finding passes,
+downloading, then checking clouds and making frames, which appear in the strip as they
+are made. **Cancel** stops it within a second. Imagery downloaded so far is kept, so
+trying again is quicker.
+
+When it is done:
+
+- **Review the frames.** Press play to watch it at the speed it will export. Each frame
+  in the strip is ticked if it is in the video. Untick a frame with a cloud the check
+  missed, or tick one back in. The X key does the same for the frame on screen.
+  Leaving a frame out shows why, and **Details** sums up the reasons.
+- **Export** in the panel on the right:
+
+  | Format | Good for | Made by |
+  |---|---|---|
+  | MP4 | Sharing anywhere | Your browser's own video encoder (current Edge or Chrome) |
+  | WebP | Small looping animations in chats | satlapse |
+  | GIF | Works everywhere, but large | satlapse |
+  | ZIP | The frames as PNGs, with a note of the imagery credits | satlapse |
+
+  Pick the size (Full HD, HD or the original pixels), the speed, smooth transitions,
+  a pause on the last frame and an optional title card. Every frame keeps its date and
+  the imagery credit, as the data licences require.
+- If your browser cannot make MP4 and [FFmpeg](https://ffmpeg.org/) is installed,
+  satlapse uses FFmpeg instead. FFmpeg is optional and never included with satlapse.
+- Exports are kept with the run. **History** lists past runs (the last 20) to open
+  again or delete.
 
 ### From the command line
 
@@ -78,6 +109,7 @@ uv run satlapse run --place "My street" --start 2025-01-01 --end 2025-12-31
   cloud check.
 - Frames go to `data/runs/<date-time>/frames/` as PNGs. Each is stamped with its date
   and the imagery credit. `run.json` in the run folder says why any frame was left out.
+  The run also shows in the app's History, ready to review and export.
 - Downloads are kept in `data/cache`. Running again, or with other settings, takes
   seconds and downloads nothing twice.
 - So far, runs support Sentinel-2, "Every clear pass" and Natural colour. Landsat,
@@ -111,6 +143,7 @@ All settings are optional environment variables.
 | `SATLAPSE_STREET_STYLE` | OpenFreeMap dark | MapLibre style URL for the street map |
 | `SATLAPSE_SATELLITE_TILES` | EOX Sentinel-2 cloudless 2016 | Tile URL for the satellite map |
 | `SATLAPSE_NOMINATIM_URL` | nominatim.openstreetmap.org | Place search endpoint, e.g. your own Nominatim server |
+| `SATLAPSE_FFMPEG` | `ffmpeg` on PATH | FFmpeg program to use for MP4 when the browser cannot |
 
 ## Development
 
@@ -135,8 +168,8 @@ uv run python -m pytest
 | M1 | Design: clickable mockup, architecture, licence review | done |
 | M2 | Skeleton: map, search, video-shaped box, saved places | done |
 | M3 | Sentinel-2 engine: estimate, download, cloud screening, frames | done |
-| M4 | Runs in the app: progress, frame review, player, export | next |
-| M5 | Landsat, season filter, monthly and yearly blends | |
+| M4 | Runs in the app: progress, frame review, player, export | done |
+| M5 | Landsat, season filter, monthly and yearly blends | next |
 | M6 | Views with explanations, before/after compare | |
 | M7 | Share polish and first release | |
 
@@ -151,6 +184,8 @@ uv run python -m pytest
 - Place search by [Nominatim](https://nominatim.org/) / OpenStreetMap.
 - Map rendering by [MapLibre GL JS](https://maplibre.org/) (BSD-3-Clause), included
   unmodified.
+- MP4 files are put together by [mediabunny](https://github.com/Vanilagy/mediabunny)
+  (MPL-2.0), included unmodified, around the video your browser encodes.
 
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists all third-party software and its
 licences.
