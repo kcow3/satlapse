@@ -6,9 +6,10 @@ Search for a place or drag a box on the map, pick a time span, and satlapse turn
 satellite passes over that area into a video you can watch, compare and share. It runs
 as a small web app on your own computer, with no account or API key needed.
 
-> **Status: early development.** You can make Sentinel-2 timelapses from start to
-> finish: frame a place, preview the clear frames, make it, review the frames, and
-> export MP4, WebP, GIF or a ZIP of frames. Landsat, blends, other views and
+> **Status: early development.** You can make timelapses from start to finish, with
+> Sentinel-2 (2017 to today) or Landsat (1984 to today), from every clear pass or as
+> monthly or yearly blends: frame a place, preview the clear frames, make it, review
+> the frames, and export MP4, WebP, GIF or a ZIP of frames. Other views and
 > before/after compare come next; see [the roadmap](#roadmap).
 
 ## What it will do
@@ -53,8 +54,15 @@ Your browser opens at <http://127.0.0.1:8000>. Stop the app with `Ctrl+C`.
 2. **Satellite:** Sentinel-2 for detail, Landsat for long history.
 3. **Time span** and, if you like, a **season**. Picking only the dry months gives clearer
    skies and colours you can compare from year to year.
-4. **Frames:** every clear pass, one per month or one per year.
+4. **Frames:** every clear pass, one per month or one per year. A monthly or yearly
+   frame is a **blend**: for each pixel it takes the clearest view from that period's
+   passes, so clouds on one day and shadows on another both disappear. Only the
+   clearest few passes of each period are downloaded.
 5. **View:** each one explains what you are looking at.
+
+For change over decades, pick **Landsat**, **One per year** and the dry months: each
+year then gives one comparable, cloud-free picture. Landsat's pixels are 30 m, so a
+box of 10 km or more looks much sharper than a street-sized one.
 
 Press the ☆ star to keep a place under **Places**. Give the place a name before you
 make the video: exports are named after it.
@@ -105,6 +113,8 @@ uv run satlapse run --place "My street" --start 2025-01-01 --end 2025-12-31
 
 - `--place` takes a place you saved with the star. Without it, use `--lat`, `--lon`
   and `--width` (km), or leave all three out for the default place.
+- `--source landsat` goes back to 1984. `--frames monthly` or `--frames yearly` makes
+  blends; Landsat makes yearly blends unless you say otherwise.
 - `--months 6,7,8` keeps one season, and `--strict relaxed|balanced|strict` sets the
   cloud check.
 - Frames go to `data/runs/<date-time>/frames/` as PNGs. Each is stamped with its date
@@ -112,8 +122,8 @@ uv run satlapse run --place "My street" --start 2025-01-01 --end 2025-12-31
   The run also shows in the app's History, ready to review and export.
 - Downloads are kept in `data/cache`. Running again, or with other settings, takes
   seconds and downloads nothing twice.
-- So far, runs support Sentinel-2, "Every clear pass" and Natural colour. Landsat,
-  blends and the other views follow in later milestones.
+- So far, runs use the Natural colour view. The other views follow in a later
+  milestone.
 
 `uv run satlapse run --help` lists every option.
 
@@ -128,9 +138,9 @@ uv run satlapse run --place "My street" --start 2025-01-01 --end 2025-12-31
   - **EOX:** satellite map tiles.
   - **Nominatim / OpenStreetMap:** place search, only when you press Enter, at most
     once per second.
-  - **Microsoft Planetary Computer**, or **Element84 Earth Search** if that fails:
-    finding and downloading satellite imagery for your box and dates. Only the box
-    is read from each image.
+  - **Microsoft Planetary Computer**, or **Element84 Earth Search** if that fails
+    (Sentinel-2 only): finding and downloading satellite imagery for your box and
+    dates. Only the box is read from each image.
 
 ## Settings
 
@@ -169,8 +179,8 @@ uv run python -m pytest
 | M2 | Skeleton: map, search, video-shaped box, saved places | done |
 | M3 | Sentinel-2 engine: estimate, download, cloud screening, frames | done |
 | M4 | Runs in the app: progress, frame review, player, export | done |
-| M5 | Landsat, season filter, monthly and yearly blends | next |
-| M6 | Views with explanations, before/after compare | |
+| M5 | Landsat, season filter, monthly and yearly blends | done |
+| M6 | Views with explanations, before/after compare | next |
 | M7 | Share polish and first release | |
 
 ## Credits and attribution
