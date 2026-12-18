@@ -76,6 +76,25 @@ class RunConfig(BaseModel):
         return not self.months or d.month in self.months
 
 
+class ExportConfig(BaseModel):
+    """How to turn a run's frames into a video or animation."""
+
+    format: Literal["mp4", "webp", "gif", "zip"] = "mp4"
+    size: Literal["1080", "720", "orig"] = "1080"
+    fps: int = Field(default=4, ge=1, le=12)
+    crossfade: bool = False
+    hold: bool = True  # pause on the last frame
+    title_card: bool = False
+    title: str = Field(default="", max_length=80)
+    subtitle: str = Field(default="", max_length=120)
+    encoder: Literal["browser", "ffmpeg"] = "browser"  # MP4 only
+
+    @field_validator("title", "subtitle")
+    @classmethod
+    def _tidy(cls, v: str) -> str:
+        return " ".join(v.split())
+
+
 DEFAULT_PLACE = {
     "name": "Union Buildings, Pretoria",
     "area": {"lat": -25.74, "lon": 28.2119, "width_km": 3.0, "aspect": "16:9"},

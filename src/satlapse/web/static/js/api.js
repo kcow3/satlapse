@@ -12,6 +12,7 @@ async function request(method, path, body) {
   } catch {
     throw new Error('satlapse is not responding. Is it still running?');
   }
+  if (r.status === 204) return null;
   const data = await r.json().catch(() => null);
   if (!r.ok) throw new Error(data?.detail || `Request failed (${r.status}).`);
   return data;
@@ -23,4 +24,26 @@ export const api = {
   savePlaces: (list) => request('PUT', '/api/places', list),
   estimate: (run) => request('POST', '/api/estimate', run),
   geocode: (q) => request('GET', `/api/geocode?q=${encodeURIComponent(q)}`),
+  startRun: (run) => request('POST', '/api/runs', run),
+  runs: () => request('GET', '/api/runs'),
+  run: (id) => request('GET', `/api/runs/${id}`),
+  deleteRun: (id) => request('DELETE', `/api/runs/${id}`),
+  chooseFrames: (id, include) => request('PATCH', `/api/runs/${id}/frames`, { include }),
+  startExport: (id, cfg) => request('POST', `/api/runs/${id}/exports`, cfg),
+  deleteExport: (id, name) => request('DELETE', `/api/runs/${id}/exports/${encodeURIComponent(name)}`),
+  job: () => request('GET', '/api/jobs/current'),
+  cancelJob: () => request('POST', '/api/jobs/current/cancel'),
+
+  /** Hand a browser-made MP4 to the server. */
+  async uploadExport(id, name, blob) {
+    let r;
+    try {
+      r = await fetch(`/api/runs/${id}/exports/${encodeURIComponent(name)}`, { method: 'PUT', body: blob, headers: { 'Content-Type': 'video/mp4' } });
+    } catch {
+      throw new Error('satlapse is not responding. Is it still running?');
+    }
+    const data = await r.json().catch(() => null);
+    if (!r.ok) throw new Error(data?.detail || `Upload failed (${r.status}).`);
+    return data;
+  },
 };

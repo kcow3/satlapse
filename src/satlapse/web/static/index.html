@@ -28,6 +28,7 @@
       <a href="#history" data-page="history"><i data-icon="clock"></i><span>History</span></a>
     </nav>
     <div class="top-right">
+      <a class="job-pill" id="job-pill" href="#studio" hidden><span class="dot"></span><span id="job-pill-text">Making timelapse</span></a>
       <button class="icon-btn" id="about-btn" aria-label="About and credits"><i data-icon="info"></i></button>
     </div>
   </header>
@@ -137,12 +138,121 @@
 
     <!-- ======================= STUDIO ======================= -->
     <section class="page" id="page-studio" aria-label="Studio">
-      <div class="empty" style="grid-column:1/-1">
+      <div class="empty" id="studio-empty" style="grid-column:1/-1">
         <i data-icon="film"></i>
-        <h2>No timelapse yet</h2>
-        <p>Your timelapses open here for review, compare and export once satellite imagery is connected.</p>
+        <h2>No timelapse open</h2>
+        <p>Make one from the map, or open a past one from History.</p>
         <a class="btn" href="#create"><i data-icon="map"></i>Back to the map</a>
       </div>
+
+      <div class="studio-main" id="studio-main" hidden>
+        <div class="studio-bar">
+          <a class="btn btn-ghost" href="#create"><i data-icon="back"></i>Map</a>
+          <div class="studio-title"><h1 id="run-title"></h1><p id="run-sub"></p></div>
+        </div>
+
+        <div class="stage-wrap">
+          <div class="stage" id="stage">
+            <div class="frame-box" id="frame-box">
+              <canvas id="player"></canvas>
+              <div class="excluded-veil" id="veil" hidden><span><i data-icon="eyeoff"></i>Left out of the video</span></div>
+            </div>
+            <div class="progress-card" id="progress" hidden>
+              <div class="progress-top"><b id="prog-title">Making your timelapse</b><button class="btn btn-ghost btn-danger" id="cancel" type="button">Cancel</button></div>
+              <div class="bar"><i id="prog-bar"></i></div>
+              <ul class="stages" id="stages"></ul>
+            </div>
+            <div class="failed-card" id="failed" hidden></div>
+          </div>
+          <div class="controls" id="controls">
+            <button class="icon-btn" id="prev" type="button" aria-label="Previous frame"><i data-icon="prev"></i></button>
+            <button class="play" id="play" type="button" aria-label="Play"><i data-icon="play" class="fill"></i></button>
+            <button class="icon-btn" id="next" type="button" aria-label="Next frame"><i data-icon="next"></i></button>
+            <input class="scrub" type="range" id="scrub" min="0" max="0" value="0" aria-label="Frame">
+            <span class="readout" id="readout"></span>
+          </div>
+        </div>
+
+        <div class="strip-wrap">
+          <div class="strip-head">
+            <div class="seg" id="strip-filter" role="group" aria-label="Show frames">
+              <button type="button" data-v="all" aria-pressed="true">All <span class="n" id="n-all"></span></button>
+              <button type="button" data-v="in" aria-pressed="false">In video <span class="n" id="n-in"></span></button>
+              <button type="button" data-v="out" aria-pressed="false">Left out <span class="n" id="n-out"></span></button>
+            </div>
+            <span class="hint">Tick or untick a frame to put it in or leave it out. Shortcuts: Space play, ← → step, X toggle.</span>
+          </div>
+          <div class="strip" id="strip" aria-label="Frames"></div>
+        </div>
+      </div>
+
+      <aside class="studio-side" id="studio-side" hidden>
+        <div class="side-tabs">
+          <div class="seg full" id="side-tabs" role="tablist">
+            <button type="button" data-v="export" aria-pressed="true">Export</button>
+            <button type="button" data-v="details" aria-pressed="false">Details</button>
+          </div>
+        </div>
+        <div class="side-body" id="tab-export">
+          <div class="panel-sec">
+            <h3>Format</h3>
+            <div class="formats" id="formats">
+              <button class="fmt" type="button" data-v="mp4" aria-pressed="true"><b>MP4</b><span>Best for sharing</span></button>
+              <button class="fmt" type="button" data-v="webp" aria-pressed="false"><b>WebP</b><span>Small, loops in chats</span></button>
+              <button class="fmt" type="button" data-v="gif" aria-pressed="false"><b>GIF</b><span>Works anywhere, big</span></button>
+            </div>
+            <label class="field-label">Size
+              <select class="field" id="size">
+                <option value="1080">Full HD</option>
+                <option value="720">HD</option>
+                <option value="orig">Original pixels</option>
+              </select>
+            </label>
+            <p class="hint" id="fmt-note" hidden></p>
+          </div>
+          <div class="panel-sec">
+            <h3>Pace</h3>
+            <label class="field-label">
+              <span class="readout-line">Speed <b id="fps-out"></b></span>
+              <input type="range" id="fps" min="1" max="12" value="4">
+            </label>
+            <label class="switch">Smooth transitions <input type="checkbox" id="xfade"></label>
+            <label class="switch">Pause on the last frame <input type="checkbox" id="hold" checked></label>
+          </div>
+          <div class="panel-sec">
+            <label class="switch"><b style="font-weight:600">Title card</b><input type="checkbox" id="title-on"></label>
+            <div id="title-fields" hidden style="display:grid;gap:8px">
+              <label class="field-label">Title <input class="field" id="title-text" maxlength="80"></label>
+              <label class="field-label">Subtitle <input class="field" id="title-sub" maxlength="120"></label>
+            </div>
+          </div>
+          <div class="panel-sec">
+            <p class="hint"><i data-icon="info" class="sm" style="vertical-align:-3px"></i> Every frame carries its date and the imagery credit, as the data licences require.</p>
+            <ul class="exports" id="exports"></ul>
+          </div>
+        </div>
+        <div class="side-body" id="tab-details" hidden>
+          <div class="panel-sec">
+            <h3>This run</h3>
+            <dl class="kv" id="run-kv"></dl>
+          </div>
+          <div class="panel-sec">
+            <h3>Why frames were left out</h3>
+            <div class="reasons" id="reasons"></div>
+          </div>
+          <div class="panel-sec">
+            <button class="btn" type="button" id="edit-run"><i data-icon="map"></i>Change area or settings</button>
+            <p class="hint">Downloaded imagery is kept, so making it again with other dates or settings only downloads what is new.</p>
+          </div>
+        </div>
+        <div class="export-actions">
+          <div class="readout-line"><span id="export-summary"></span><b id="export-len"></b></div>
+          <div class="bar" id="export-bar" hidden><i></i></div>
+          <span class="hint" id="export-status" hidden></span>
+          <button class="btn btn-primary btn-lg" id="export" type="button"><i data-icon="download"></i><span id="export-label">Export MP4</span></button>
+          <button class="btn" id="zip" type="button"><i data-icon="archive"></i>Download frames (ZIP)</button>
+        </div>
+      </aside>
     </section>
 
     <!-- ======================= PLACES ======================= -->
@@ -159,9 +269,10 @@
     <section class="page" id="page-history" aria-label="History">
       <div class="list-page">
         <div class="list-head">
-          <div><h1>History</h1><p>Your past timelapses will be listed here.</p></div>
+          <div><h1>History</h1><p>Your past timelapses. Open one to review frames or export again.</p></div>
+          <span class="hint">Keeps the last 20 runs</span>
         </div>
-        <div class="empty"><i data-icon="clock"></i><h2>Nothing here yet</h2><p>Make a timelapse and it will appear here.</p></div>
+        <div class="runs" id="runs"></div>
       </div>
     </section>
   </main>
@@ -179,7 +290,7 @@
       <li>Map data © OpenStreetMap contributors; tiles by OpenFreeMap / OpenMapTiles.</li>
       <li>Satellite map layer: Sentinel-2 cloudless 2016 by EOX IT Services GmbH (CC BY 4.0).</li>
       <li>Place search by Nominatim / OpenStreetMap.</li>
-      <li>Map rendering: MapLibre GL JS (BSD-3-Clause).</li>
+      <li>Map rendering: MapLibre GL JS (BSD-3-Clause). MP4 files: mediabunny (MPL-2.0), with your browser's own video encoder.</li>
     </ul>
   </div>
 </dialog>

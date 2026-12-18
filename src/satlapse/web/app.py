@@ -2,23 +2,32 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
+import os
+import shutil
+import time
+from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path
 
-from fastapi import FastAPI, Query, Request
+from fastapi import FastAPI, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
 
 from satlapse import __version__
 from satlapse.area import MAX_LAT, MAX_SIDE_KM, MIN_LAT, MIN_SIDE_KM
 from satlapse.cache import SceneCache
 from satlapse.catalog import Catalog
 from satlapse.geocode import GeocodeError, Geocoder
-from satlapse.models import DEFAULT_PLACE, RunConfig, readable_errors
+from satlapse.jobs import Busy, JobRunner
+from satlapse.models import DEFAULT_PLACE, ExportConfig, RunConfig, readable_errors
 from satlapse.places import Place, PlaceStore
+from satlapse.runs import EXPORT_NAME, RunStore
 from satlapse.settings import SATELLITE_ATTRIBUTION, Settings
-from satlapse.sources import SOURCES, SearchError
+from satlapse.sources import SOURCES, NotAvailable, SearchError
 from satlapse.views import VIEWS
 
 STATIC = Path(__file__).parent / "static"
@@ -30,8 +39,40 @@ MODES = {
 }
 
 
+MAX_UPLOAD = 4 * 1024**3  # a browser-made MP4
+SSE_PING = 15.0  # seconds between keep-alive comments
+BUSY = "A timelapse is already being made. Wait for it to finish, or cancel it."
+
+
+class FrameChoice(BaseModel):
+    include: dict[str, bool]
+
+
 def _readable(exc: RequestValidationError) -> str:
     return readable_errors(exc.errors())
+
+
+def _error(message: str, status: int) -> JSONResponse:
+    return JSONResponse({"detail": message}, status_code=status)
+
+
+def summary(run: dict, jobs: JobRunner) -> dict:
+    """A run for the History list."""
+    frames = run.get("frames", [])
+    chosen = [f for f in frames if f.get("include")]
+    first = chosen[0] if chosen else (frames[0] if frames else None)
+    status = run.get("status", "failed")
+    live = jobs.current
+    if status == "running" and not (live and not live.finished and live.run_id == run["id"]):
+        status = "cancelled"  # the app was closed while it ran
+    c = run.get("config", {})
+    return {
+        "id": run["id"], "created": run.get("created"), "status": status, "title": run.get("title", ""),
+        "source": run.get("source", {}).get("name", ""), "start": c.get("start"), "end": c.get("end"),
+        "months": c.get("months", []), "mode": c.get("mode"), "aspect": c.get("area", {}).get("aspect", "16:9"),
+        "frames": len(frames), "included": len(chosen), "error": run.get("error"),
+        "thumb": f"/files/runs/{run['id']}/{first['thumb']}" if first else None,
+    }
 
 
 def create_app(settings: Settings | None = None, geocoder: Geocoder | None = None,
@@ -41,9 +82,21 @@ def create_app(settings: Settings | None = None, geocoder: Geocoder | None = Non
     geo = geocoder or Geocoder(settings.nominatim_url)
     catalog = catalog or Catalog()
     cache = SceneCache(settings.data_dir / "cache")
+    store = RunStore(settings.data_dir / "runs")
+    jobs = JobRunner()
+    ffmpeg = settings.ffmpeg
 
-    app = FastAPI(title="satlapse", version=__version__, docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json")
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        yield
+        if jobs.cancel():  # closing the app stops a running job; downloads so far stay cached
+            jobs.wait(10)
+
+    app = FastAPI(title="satlapse", version=__version__, docs_url="/api/docs", redoc_url=None,
+                  openapi_url="/api/openapi.json", lifespan=lifespan)
     app.state.settings = settings
+    app.state.jobs = jobs
+    app.state.store = store
 
     @app.middleware("http")
     async def no_cache_for_page(request: Request, call_next):
@@ -78,7 +131,7 @@ def create_app(settings: Settings | None = None, geocoder: Geocoder | None = Non
                 "style": settings.street_style_url,
                 "satellite": {"tiles": settings.satellite_tiles_url, "attribution": SATELLITE_ATTRIBUTION, "maxzoom": 14},
             },
-            "features": {"imagery": False, "estimate": True},  # imagery: making runs in the app (next update)
+            "features": {"imagery": True, "estimate": True, "ffmpeg": bool(ffmpeg)},
         }
 
     @app.get("/api/places")
@@ -108,5 +161,179 @@ def create_app(settings: Settings | None = None, geocoder: Geocoder | None = Non
             return estimate(run, catalog, cache)
         except SearchError as e:
             return JSONResponse({"detail": str(e)}, status_code=502)
+
+    # ------------------------------------------------------------ runs
+
+    def pipeline():
+        from satlapse.pipeline import Pipeline
+
+        return Pipeline(catalog, cache, store)
+
+    @app.post("/api/runs", status_code=202)
+    def start_run(run: RunConfig):
+        from satlapse.jobs import run_work
+        from satlapse.pipeline import check_runnable
+
+        try:
+            check_runnable(run)
+            catalog.engine(run.source)
+        except NotAvailable as e:
+            return _error(str(e), 400)
+        try:
+            job = jobs.start("run", run.title, run_work(pipeline(), run))
+        except Busy:
+            return _error(BUSY, 409)
+        return job.snapshot()
+
+    @app.get("/api/runs")
+    def list_runs() -> list[dict]:
+        return [summary(r, jobs) for i in store.ids() if (r := store.read(i))]
+
+    def load_run(run_id: str) -> dict | None:
+        try:
+            return store.read(run_id)
+        except ValueError:
+            return None
+
+    def running(run_id: str) -> bool:
+        live = jobs.current
+        return bool(live and not live.finished and live.run_id == run_id)
+
+    @app.get("/api/runs/{run_id}")
+    def get_run(run_id: str):
+        run = load_run(run_id)
+        if run is None:
+            return _error("This run no longer exists.", 404)
+        source = SOURCES.get(run.get("config", {}).get("source"))
+        years = sorted({f["date"][:4] for f in run.get("frames", [])})
+        credits = {y: source.credit(int(y)) for y in years} if source else {}
+        return {**run, "status": summary(run, jobs)["status"], "exports": store.exports(run_id), "credits": credits}
+
+    @app.delete("/api/runs/{run_id}", status_code=204)
+    def delete_run(run_id: str):
+        if load_run(run_id) is None:
+            return _error("This run no longer exists.", 404)
+        if jobs.busy() and jobs.current.run_id == run_id:  # being made, or being exported
+            return _error("This run is busy. Wait for it to finish, or cancel it.", 409)
+        store.delete(run_id)
+        return Response(status_code=204)
+
+    @app.patch("/api/runs/{run_id}/frames")
+    def choose_frames(run_id: str, choice: FrameChoice):
+        if running(run_id):
+            return _error("Wait for the frames to finish before changing them.", 409)
+        if load_run(run_id) is None:
+            return _error("This run no longer exists.", 404)
+        run = store.set_included(run_id, choice.include)
+        return {"included": sum(f["include"] for f in run["frames"])}
+
+    # ------------------------------------------------------------ exports
+
+    @app.post("/api/runs/{run_id}/exports", status_code=202)
+    def start_export(run_id: str, config: ExportConfig):
+        from satlapse.jobs import export_work
+
+        run = load_run(run_id)
+        if run is None:
+            return _error("This run no longer exists.", 404)
+        if run.get("status") != "done":
+            return _error("This run has no finished frames to export.", 409)
+        if config.format == "mp4" and config.encoder == "ffmpeg" and not ffmpeg:
+            return _error("FFmpeg was not found. Install it, or make the MP4 in the browser.", 400)
+        try:
+            job = jobs.start("export", f"{run['title']} ({config.format.upper()})",
+                             export_work(store, run_id, config, ffmpeg), run_id=run_id)
+        except Busy:
+            return _error(BUSY, 409)
+        return job.snapshot()
+
+    @app.put("/api/runs/{run_id}/exports/{name}")
+    async def upload_export(run_id: str, name: str, request: Request):
+        """The browser hands over the MP4 it encoded."""
+        if load_run(run_id) is None:
+            return _error("This run no longer exists.", 404)
+        if not (EXPORT_NAME.match(name) and name.endswith(".mp4")):
+            return _error("Not an MP4 export name.", 400)
+        folder = store.path(run_id) / "exports"
+        folder.mkdir(exist_ok=True)
+        tmp = folder / (name[:-4] + ".part.mp4")
+        size = 0
+        with tmp.open("wb") as out:
+            async for chunk in request.stream():
+                size += len(chunk)
+                if size > MAX_UPLOAD:
+                    out.close()
+                    tmp.unlink(missing_ok=True)
+                    return _error("That video is too big.", 413)
+                out.write(chunk)
+        with tmp.open("rb") as f:
+            head = f.read(12)
+        if len(head) < 12 or head[4:8] != b"ftyp":
+            tmp.unlink(missing_ok=True)
+            return _error("That is not an MP4 file.", 400)
+        os.replace(tmp, folder / name)
+        shutil.rmtree(folder / ".mp4", ignore_errors=True)
+        return {"exports": store.exports(run_id)}
+
+    @app.delete("/api/runs/{run_id}/exports/{name}", status_code=204)
+    def delete_export(run_id: str, name: str):
+        if load_run(run_id) is None or not EXPORT_NAME.match(name):
+            return _error("No such export.", 404)
+        path = store.path(run_id) / "exports" / name
+        if not path.is_file():
+            return _error("No such export.", 404)
+        path.unlink()
+        return Response(status_code=204)
+
+    @app.get("/files/runs/{run_id}/{rel:path}", include_in_schema=False)
+    def run_file(run_id: str, rel: str, download: bool = False):
+        try:
+            path = store.file(run_id, rel)
+        except ValueError:
+            path = None
+        if path is None:
+            return _error("Not found.", 404)
+        headers = {"Cache-Control": "no-cache"}
+        if download:
+            return FileResponse(path, filename=path.name, headers=headers)
+        return FileResponse(path, headers=headers)
+
+    # ------------------------------------------------------------ jobs
+
+    @app.get("/api/jobs/current")
+    def current_job():
+        job = jobs.current
+        return job.snapshot() if job else {"status": "idle"}
+
+    @app.post("/api/jobs/current/cancel")
+    def cancel_job():
+        return {"cancelled": jobs.cancel()}
+
+    @app.get("/api/jobs/current/events", include_in_schema=False)
+    async def job_events(request: Request):
+        """Server-Sent Events: a snapshot whenever the job changes, ending when it ends."""
+        job = jobs.current
+        if job is None:
+            return Response(status_code=204)  # tells the browser not to reconnect
+
+        async def stream():
+            sent, cursor, quiet = -1, 0, time.monotonic()
+            while True:
+                if job.version != sent:
+                    snap = job.snapshot(since=cursor)
+                    sent, cursor = snap["version"], snap["frame_count"]
+                    yield f"data: {json.dumps(snap)}\n\n"
+                    quiet = time.monotonic()
+                    if snap["status"] != "running":
+                        return
+                elif time.monotonic() - quiet > SSE_PING:
+                    yield ": ping\n\n"
+                    quiet = time.monotonic()
+                if await request.is_disconnected():
+                    return
+                await asyncio.sleep(0.25)
+
+        return StreamingResponse(stream(), media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
     return app

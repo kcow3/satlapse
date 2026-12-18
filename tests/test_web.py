@@ -127,6 +127,3 @@ def test_estimate_search_failure_is_502(tmp_path):
     assert r.status_code == 502
     assert "Could not search" in r.json()["detail"]
 
-
-def test_config_says_what_works(client):
-    assert client.get("/api/config").json()["features"] == {"imagery": False, "estimate": True}

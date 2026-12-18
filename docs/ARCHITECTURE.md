@@ -112,9 +112,12 @@ class ImagerySource(Protocol):
 One composition step in Python (`compose.py`) builds the exact image sequence for the chosen output size, title card, crossfade and hold. Each image gets a duration, so held frames are not repeated. Then:
 
 - **GIF / animated WebP:** Pillow writes the file on the server, into the run's `exports/` folder.
-- **MP4:** the browser fetches the composed images and encodes H.264 with **WebCodecs** (the browser's own encoder: no codec ships with satlapse). It muxes the MP4 with **mediabunny** (MPL-2.0, vendored unmodified) and uploads the result to `exports/`, so it shows in History.
-  - If FFmpeg is installed, the server can do the same without the browser. FFmpeg is found on PATH or through `SATLAPSE_FFMPEG`, and is never bundled.
-- Every composed image carries the date and the imagery credit. The title card carries the credit too.
+- **MP4:** the server writes the composed images as JPEGs to `exports/.mp4/`. The browser fetches them and encodes H.264 with **WebCodecs** (the browser's own encoder: no codec ships with satlapse) at a constant 30 frames per second, which every player and sharing app accepts. It muxes the MP4 with **mediabunny** (MPL-2.0, vendored unmodified) and uploads the result to `exports/`.
+  - If the browser has no H.264 encoder and FFmpeg is installed, the server encodes instead (concat list with per-picture durations, `libx264`, 30 fps). FFmpeg is found on PATH or through `SATLAPSE_FFMPEG`, and is never bundled.
+- **GIF and WebP** hold every picture in memory while Pillow writes them, so an export that would need more than about 1.2 GB is refused with a readable message (smaller size, no smooth transitions, or MP4).
+- **ZIP:** the frames in the video, numbered in order, with a `CREDITS.txt`.
+- Every composed image carries the date and the imagery credit. The title card carries the credit too. Its text uses a font installed on the computer (Segoe UI, Helvetica, DejaVu Sans…); nothing is bundled. Where none is found, the text falls back to plain letters, which Pillow's built-in font can draw.
+- Export names follow the run: `union-buildings-pretoria-2025-2026.mp4`, then `-2`, `-3`… Unfinished files end in `.part` and are never listed.
 
 ## 6. Data on disk
 
@@ -126,7 +129,7 @@ data/
   runs/<YYYYMMDD-HHMMSS>/run.json            config snapshot, passes, frames (verdict, reason, included), stats
   runs/<id>/frames/<label>.png               full-size frames for the current view
   runs/<id>/thumbs/<label>.webp              filmstrip thumbnails
-  runs/<id>/exports/…                        GIF, WebP, MP4, frames.zip
+  runs/<id>/exports/…                        GIF, WebP, MP4, ZIP (and .mp4/, pictures waiting for the browser's encoder)
   places.json                                saved places
 ```
 
@@ -141,20 +144,23 @@ All JSON, under `/api`, served on `127.0.0.1` only.
 | `GET /api/config` | sources (with limits and bands), views (with explanations and legends), frames modes, FFmpeg found |
 | `POST /api/estimate` | preview before download: passes, expected frames, size, time, chart buckets, warnings, errors |
 | `POST /api/runs` | start a run (202). 409 if a job is running, 400 with readable messages if invalid |
-| `GET /api/runs`, `GET /api/runs/{id}` | history and one run (frames, verdicts, stats) |
-| `GET /api/jobs/current/events` | Server-Sent Events: stage, counts, percent, new frames as they appear |
+| `GET /api/runs`, `GET /api/runs/{id}` | history and one run (frames, verdicts, stats, exports, credits) |
+| `DELETE /api/runs/{id}` | delete a run and its exports (downloads stay cached) |
+| `GET /api/jobs/current` | the current or last job, or `{"status": "idle"}` |
+| `GET /api/jobs/current/events` | Server-Sent Events: a snapshot (stage, counts, percent, new frames) whenever the job changes, ending when it ends; 204 when there is no job |
 | `POST /api/jobs/current/cancel` | cancel |
 | `PATCH /api/runs/{id}/frames` | include/exclude frames |
-| `POST /api/runs/{id}/render` | re-render in another view, mode or cloud setting (job) |
-| `POST /api/runs/{id}/exports` | compose, then write GIF/WebP, or return the image list for browser MP4 encoding |
-| `PUT /api/runs/{id}/exports/{name}` | upload a browser-encoded MP4 |
+| `POST /api/runs/{id}/render` | re-render in another view, mode or cloud setting (job; arrives with views and blends) |
+| `POST /api/runs/{id}/exports` | export job: write GIF/WebP/ZIP (or MP4 with FFmpeg), or prepare the pictures for browser MP4 encoding |
+| `PUT /api/runs/{id}/exports/{name}` | upload a browser-encoded MP4 (checked to be an MP4) |
+| `DELETE /api/runs/{id}/exports/{name}` | delete an export |
 | `GET /api/places`, `PUT /api/places` | saved places |
 | `GET /api/geocode?q=` | place search via Nominatim (on submit only) |
 | `GET /files/runs/{id}/…` | frames, thumbnails and exports (paths checked against the run folder) |
 
 ## 8. Front end
 
-- Plain ES modules, no build step: `app.js` (routing, shared state), `api.js`, `map.js` (MapLibre, box, handles), `create.js`, `estimate.js`, `studio.js` (player, filmstrip, compare), `export.js` (WebCodecs encode), `places.js`, `history.js`, `icons.js`.
+- Plain ES modules, no build step: `app.js` (routing, shared state), `api.js`, `map.js` (MapLibre, box, handles), `create.js`, `estimate.js`, `studio.js` (player, filmstrip, frame review, export panel), `jobs.js` (follows the current job's events), `export.js` (WebCodecs encode, loaded only when exporting MP4), `places.js`, `history.js`, `ui.js` (helpers and icons).
 - Visual tokens and components follow the mockup ([design/README.md](design/README.md)).
 - Vendored under `static/vendor/` with their licence files: MapLibre GL JS (BSD-3-Clause, module and worker builds plus CSS) and mediabunny (MPL-2.0). Nothing loads from a CDN.
 - Basemap and tile URLs come from `/api/config`, so they can be changed without code edits.
@@ -206,6 +212,9 @@ Checked 2026-12-17 (PyPI / npm metadata, wheel contents). Exact versions are pin
 | 2026-12-17 | Data in `./data` by default, overridable with `SATLAPSE_DATA_DIR` |
 | 2026-12-17 | rasterio/GDAL accepted with its bundled LGPL native libraries, documented in third-party notices |
 | 2026-12-17 | EOX satellite basemap: 2016 layer only (CC BY 4.0) |
+| 2026-12-18 | Browser MP4s are a constant 30 fps (each picture repeated), for players and sharing apps that dislike variable frame rates |
+| 2026-12-18 | Title card text uses a font already on the computer; nothing is bundled, and text falls back to plain letters |
+| 2026-12-18 | Closing the app cancels a running job; runs left "running" in run.json show as cancelled |
 | 2026-12-18 | A pass is one satellite on one day; tiles of the same pass are fused, so boxes on tile edges are complete |
 | 2026-12-18 | When two satellites pass on the same day, only the clearer frame is kept |
 | 2026-12-18 | Preview guesses clear passes from scene cloud cover (8% for balanced, calibrated on a real year) and uses the real cloud check for passes already downloaded |

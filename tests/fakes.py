@@ -72,3 +72,19 @@ def engines_for(source: FakeSource):
         return source if key == "sentinel-2" else get_engine(key)
 
     return engines
+
+
+def make_run(root, passes=None, **config):
+    """A finished run made by the real pipeline from fake scenes. Returns (store, run data)."""
+    from satlapse.cache import SceneCache
+    from satlapse.catalog import Catalog
+    from satlapse.models import RunConfig
+    from satlapse.pipeline import Pipeline
+    from satlapse.runs import RunStore
+
+    passes = passes or [make_pass("2026-01-05"), make_pass("2026-01-10", kind="cloudy"), make_pass("2026-01-20")]
+    store = RunStore(root / "runs")
+    pipeline = Pipeline(Catalog(engines=engines_for(FakeSource(passes))), SceneCache(root / "cache"), store,
+                        sleep=lambda s: None)
+    base = {"name": "Union Buildings", "area": AREA, "start": date(2026, 1, 1), "end": date(2026, 1, 31)}
+    return store, pipeline.run(RunConfig(**{**base, **config}))

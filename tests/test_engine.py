@@ -163,6 +163,9 @@ def test_pipeline_makes_frames_with_verdicts(world):
     assert img.size == (1200, 676)
     assert (folder / frames["20260105-S2A"]["thumb"]).exists()
     assert {p.stage for p in seen} == {"find", "download", "frames"}
+    assert {p.run_id for p in seen if p.stage == "frames"} == {data["id"]}
+    assert [p.frame["id"] for p in seen if p.frame] == [f["id"] for f in data["frames"]]
+    assert {f["why"] for f in data["frames"]} == {"clear", "cloud", "core", "gaps", "same-day"}
 
 
 def test_second_run_uses_the_cache(world):

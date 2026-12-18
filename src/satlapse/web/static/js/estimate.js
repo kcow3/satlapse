@@ -38,6 +38,12 @@ export class Estimate {
     this.timer = setTimeout(() => this.fetch(p), DELAY);
   }
 
+  /** Ask again even if the settings are the same (e.g. after a run downloaded more passes). */
+  refresh() {
+    this.lastKey = '';
+    this.schedule();
+  }
+
   async fetch(p) {
     const n = ++this.seq;
     try {
@@ -59,10 +65,6 @@ export class Estimate {
   render(r, errors) {
     this.result = r;
     const msgs = [...errors.map((text) => ({ kind: 'err', text })), ...(r?.messages || [])];
-    const imagery = this.app.config.features.imagery;
-    if (!imagery && !msgs.some((m) => m.kind === 'err')) {
-      msgs.push({ kind: 'info', text: 'Making the video in the app arrives in the next update. Until then, "satlapse run" makes the frames from the command line.' });
-    }
     const blocked = msgs.some((m) => m.kind === 'err');
     this.status(blocked ? 'Needs a change' : r ? (r.cached ? `${fmtInt(r.cached)} of ${fmtInt(r.passes)} already downloaded` : 'Estimate') : '');
 
@@ -80,6 +82,15 @@ export class Estimate {
     $('#ax-b').textContent = b.length > 1 ? b[b.length - 1].label : '';
 
     $('#est-warn').innerHTML = msgs.map((m) => `<li class="${m.kind === 'err' ? 'err' : m.kind === 'info' ? 'info' : ''}">${icon(m.kind === 'info' ? 'info' : 'warn', 'sm')}<span>${esc(m.text)}</span></li>`).join('');
-    $('#make').disabled = !imagery || blocked || !r?.runnable;
+    this.ready = !blocked && !!r?.runnable;
+    this.updateMake();
+  }
+
+  /** The Make button: ready settings, and no other job running. */
+  updateMake() {
+    const busy = this.app.jobs?.running;
+    const b = $('#make');
+    b.disabled = !this.app.config.features.imagery || !this.ready || busy;
+    b.title = busy ? 'A timelapse is being made. Wait for it, or cancel it in the Studio.' : '';
   }
 }

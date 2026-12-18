@@ -1,7 +1,7 @@
 """A run from start to finish: find passes, download what is missing, check clouds, make frames.
 
-Shared by the command line and (from the next milestone) the web app's job runner. It reports
-progress through a callback and stops between items when the cancel event is set. Downloaded
+Shared by the command line and the web app's job runner. It reports progress through a
+callback and stops between items when the cancel event is set. Downloaded
 passes stay in the cache, so a cancelled or repeated run never downloads them again.
 """
 
@@ -49,6 +49,8 @@ class Progress:
     done: int
     total: int
     message: str
+    run_id: str | None = None  # set once the run folder exists
+    frame: dict | None = None  # each new frame, as it is made
 
 
 def check_runnable(config: RunConfig) -> None:
@@ -72,6 +74,7 @@ def mark_same_day(frames: list[dict]) -> None:
             if f is not best and f["keep"]:
                 f["keep"] = f["include"] = False
                 f["reason"] = f"Same day as a clearer pass ({best['platform']})"
+                f["why"] = "same-day"
 
 
 class Pipeline:
@@ -107,10 +110,11 @@ class Pipeline:
             "config": config.model_dump(mode="json"),
             "source": {"key": engine.info.key, "name": engine.info.name, "resolution_m": engine.info.resolution_m},
             "grid": {"epsg": grid.epsg, "width": grid.width, "height": grid.height, "id": grid.id},
-            "stats": {},
+            "stats": {"passes": len(passes)},
             "frames": [],
         }
         self.store.write(run_id, data)
+        report(Progress("find", len(passes), len(passes), f"{len(passes)} passes found", run_id=run_id))
         try:
             self.cache.prepare(config.source, grid)
             missing = [p for p in passes if not self.cache.has(config.source, grid, p.id)]
@@ -135,12 +139,13 @@ class Pipeline:
                 img.save(folder / "frames" / f"{p.id}.png")
                 thumbnail(img).save(folder / "thumbs" / f"{p.id}.webp", quality=82)
                 kept += verdict.keep
-                frames.append({
+                frame = {
                     "id": p.id, "date": label, "label": label, "platform": p.platform,
                     "scene_cloud": p.scene_cloud, "include": verdict.keep, **verdict.to_json(),
                     "image": f"frames/{p.id}.png", "thumb": f"thumbs/{p.id}.webp",
-                })
-                report(Progress("frames", i + 1, len(passes), f"{kept} clear so far"))
+                }
+                frames.append(frame)
+                report(Progress("frames", i + 1, len(passes), f"{kept} clear so far", run_id=run_id, frame=frame))
 
             if not frames:
                 raise RunError("Could not download any imagery. Check your internet connection and try again.")

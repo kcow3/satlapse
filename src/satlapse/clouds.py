@@ -39,9 +39,10 @@ class Verdict:
     coverage: float
     bad: float
     core: float
+    why: str = "clear"  # short code for grouping: clear, gaps, cloud, core (and same-day, set later)
 
     def to_json(self) -> dict:
-        return {"keep": self.keep, "reason": self.reason, "coverage": round(self.coverage, 4),
+        return {"keep": self.keep, "reason": self.reason, "why": self.why, "coverage": round(self.coverage, 4),
                 "bad": round(self.bad, 4), "core": round(self.core, 5)}
 
 
@@ -64,11 +65,11 @@ def screen(quality: np.ndarray, strictness: str = "balanced") -> Verdict:
     bad = float(np.count_nonzero(np.isin(quality, BAD))) / size
     core = float(np.count_nonzero(cloud_cores(quality))) / size
     if coverage < lim.coverage:
-        reason = f"The satellite only saw {pct(coverage)} of the box"
+        reason, why = f"The satellite only saw {pct(coverage)} of the box", "gaps"
     elif bad > lim.bad:
-        reason = f"Cloud or shadow over {pct(bad)} of the box"
+        reason, why = f"Cloud or shadow over {pct(bad)} of the box", "cloud"
     elif core > lim.core:
-        reason = f"A small, solid cloud ({pct(core)} of the box)"
+        reason, why = f"A small, solid cloud ({pct(core)} of the box)", "core"
     else:
         return Verdict(True, "Clear" if bad < 0.005 else f"Clear ({pct(bad)} cloud or shadow)", coverage, bad, core)
-    return Verdict(False, reason, coverage, bad, core)
+    return Verdict(False, reason, coverage, bad, core, why)

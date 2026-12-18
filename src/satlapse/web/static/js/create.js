@@ -226,6 +226,14 @@ export class CreatePage {
     this.save();
   }
 
+  /** Load a past run's settings (from the Studio's "Change area or settings"). */
+  applyRun(c) {
+    const s = this.state;
+    if (this.sources[c.source]) s.source = c.source;
+    Object.assign(s, { start: c.start, end: c.end, months: [...c.months], mode: c.mode, strict: c.strict });
+    this.applyPlace({ name: c.name || s.name, area: c.area, view: c.view });
+  }
+
   _setSource(key) {
     const s = this.state;
     s.source = key;

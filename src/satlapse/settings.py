@@ -7,6 +7,7 @@ reads it from its own environment variable.
 from __future__ import annotations
 
 import os
+import shutil
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -30,6 +31,7 @@ class Settings:
     street_style_url: str = DEFAULT_STREET_STYLE
     satellite_tiles_url: str = DEFAULT_SATELLITE_TILES
     nominatim_url: str = DEFAULT_NOMINATIM
+    ffmpeg: str | None = None  # optional, for making MP4 without the browser; never bundled
 
     @property
     def host(self) -> str:
@@ -53,6 +55,7 @@ class Settings:
             s = replace(s, satellite_tiles_url=v)
         if v := env.get("SATLAPSE_NOMINATIM_URL"):
             s = replace(s, nominatim_url=v)
+        s = replace(s, ffmpeg=find_ffmpeg(env))
         return replace(s, **overrides) if overrides else s
 
 
@@ -64,3 +67,11 @@ def _port(v: str) -> int:
     if not 1 <= p <= 65535:
         raise ValueError(f"SATLAPSE_PORT must be 1-65535, got {p}")
     return p
+
+
+def find_ffmpeg(env: dict[str, str] | None = None) -> str | None:
+    """FFmpeg from SATLAPSE_FFMPEG, or on PATH. None if it is not installed."""
+    env = os.environ if env is None else env
+    if v := env.get("SATLAPSE_FFMPEG"):
+        return v if Path(v).expanduser().is_file() else None
+    return shutil.which("ffmpeg")

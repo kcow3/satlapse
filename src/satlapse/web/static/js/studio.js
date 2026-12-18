@@ -1,0 +1,783 @@
+// The Studio: watch a run being made, review its frames, play it, and export it.
+
+import { api } from './api.js';
+import { $, $$, esc, icon, toast, clamp, fmtInt, debounce, seasonLabel } from './ui.js';
+
+const STAGES = [['find', 'Finding satellite passes'], ['download', 'Downloading imagery'], ['frames', 'Checking clouds and making frames']];
+const EXPORT_KEY = 'satlapse.export.v1';
+const TITLE_MS = 1500;
+const HOLD_MS = 1000;
+const FADE_SHARE = 0.55;
+// Keep in step with render.scale_factor: frames are enlarged so their short side is at least 600 px.
+const MIN_SHORT_SIDE = 600;
+const MAX_LONG_SIDE = 2000;
+const ASPECT = { '16:9': [16, 9], '1:1': [1, 1], '9:16': [9, 16] };
+const WHY = {
+  cloud: 'Cloud or shadow over the box',
+  core: 'A small, solid cloud',
+  gaps: 'The satellite did not see all of the box',
+  'same-day': 'Same day as a clearer pass',
+  you: 'Left out by you',
+};
+const FORMAT_NAMES = { mp4: 'MP4', webp: 'WebP', gif: 'GIF', zip: 'ZIP' };
+const WHY_SHORT = { cloud: 'cloud', core: 'cloud', gaps: 'gaps', 'same-day': 'same day', you: 'by you' };
+
+const dateOf = (f) => new Date(`${f.date}T00:00:00Z`);
+const shortDate = (f) => dateOf(f).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit', timeZone: 'UTC' });
+const longDate = (f) => dateOf(f).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+const monthYear = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+export const fmtBytes = (b) => (b < 1e6 ? `${Math.max(1, Math.round(b / 1e3))} KB` : `${(b / 1e6).toFixed(1)} MB`);
+
+function scaleFactor(w, h) {
+  let f = Math.max(1, Math.ceil(MIN_SHORT_SIDE / Math.min(w, h)));
+  while (f > 1 && Math.max(w, h) * f > MAX_LONG_SIDE) f--;
+  return f;
+}
+
+export class Studio {
+  constructor(app) {
+    this.app = app;
+    this.run = null; // the run on screen
+    this.live = false; // frames are still being made
+    this.frames = [];
+    this.cur = 0;
+    this.playing = false;
+    this.filter = 'all';
+    this.images = new Map();
+    this.pending = {};
+    this.exporting = null;
+    this.settings = this._loadSettings();
+  }
+
+  // ------------------------------------------------------------ setup
+
+  init() {
+    $$('#strip-filter button').forEach((b) => { b.onclick = () => this.setFilter(b.dataset.v); });
+    $$('#side-tabs button').forEach((b) => { b.onclick = () => this.setTab(b.dataset.v); });
+    $('#prev').onclick = () => this.step(-1);
+    $('#next').onclick = () => this.step(1);
+    $('#play').onclick = () => this.togglePlay();
+    $('#scrub').oninput = (e) => {
+      this.stop();
+      const list = this.visible();
+      if (list[+e.target.value]) { this.cur = this.frames.indexOf(list[+e.target.value]); this.draw(); this.scrollToCurrent(); }
+    };
+    $('#cancel').onclick = async () => {
+      $('#cancel').disabled = true;
+      try { await this.app.jobs.cancel(); } catch (e) { toast(e.message, { kind: 'error' }); }
+    };
+    $('#edit-run').onclick = () => this.run && this.app.editRun(this.run.config);
+    $('#strip').addEventListener('click', (e) => this._stripClick(e));
+
+    $$('#formats .fmt').forEach((b) => { b.onclick = () => { this.settings.format = b.dataset.v; this._settingsChanged(); }; });
+    $('#size').onchange = (e) => { this.settings.size = e.target.value; this._settingsChanged(); };
+    $('#fps').oninput = (e) => { this.settings.fps = +e.target.value; this._settingsChanged(); };
+    $('#xfade').onchange = (e) => { this.settings.crossfade = e.target.checked; this._settingsChanged(); };
+    $('#hold').onchange = (e) => { this.settings.hold = e.target.checked; this._settingsChanged(); };
+    $('#title-on').onchange = (e) => {
+      $('#title-fields').hidden = !e.target.checked;
+      this.updateSummary();
+      if (!this.playing) this.draw({ title: e.target.checked });
+    };
+    for (const id of ['#title-text', '#title-sub']) $(id).oninput = () => { if (!this.playing && $('#title-on').checked) this.draw({ title: true }); };
+    $('#export').onclick = () => (this.exporting ? this.cancelExport() : this.export(this.settings.format));
+    $('#zip').onclick = () => this.export('zip');
+    $('#exports').addEventListener('click', (e) => this._exportsClick(e));
+
+    document.addEventListener('keydown', (e) => this._key(e));
+    new ResizeObserver(() => this.layout()).observe($('#stage'));
+    this.app.jobs.on((j) => this.onJob(j));
+    this._syncSettings();
+  }
+
+  _loadSettings() {
+    const d = { format: 'mp4', size: '1080', fps: 4, crossfade: false, hold: true };
+    try { return { ...d, ...JSON.parse(localStorage.getItem(EXPORT_KEY) || '{}') }; } catch { return d; }
+  }
+
+  _settingsChanged() {
+    localStorage.setItem(EXPORT_KEY, JSON.stringify(this.settings));
+    this._syncSettings();
+  }
+
+  _syncSettings() {
+    const s = this.settings;
+    $$('#formats .fmt').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === s.format));
+    $('#size').value = s.size;
+    $('#fps').value = s.fps;
+    $('#fps-out').textContent = `${s.fps} frame${s.fps > 1 ? 's' : ''} per second`;
+    $('#xfade').checked = s.crossfade;
+    $('#hold').checked = s.hold;
+    let note = '';
+    if (s.format === 'mp4' && typeof VideoEncoder === 'undefined') {
+      note = this.app.config.features.ffmpeg
+        ? 'This browser cannot make MP4 videos, so satlapse will use FFmpeg on your computer instead.'
+        : 'This browser cannot make MP4 videos. Use a current Edge or Chrome, or pick WebP.';
+    } else if (s.format === 'gif' && s.size !== '720') {
+      note = 'GIFs get very large. HD is usually enough.';
+    }
+    $('#fmt-note').textContent = note;
+    $('#fmt-note').hidden = !note;
+    this.updateSummary();
+  }
+
+  // ------------------------------------------------------------ opening a run
+
+  /** Route #studio or #studio/<id>. */
+  async show(id) {
+    const job = this.app.jobs.job;
+    if (!id && job?.kind === 'run' && job.status === 'running') {
+      if (job.run_id) return this._go(job.run_id);
+      return this._showLive(job);
+    }
+    if (!id) {
+      if (this.run) return this._go(this.run.id);
+      const runs = await api.runs().catch(() => []);
+      const last = runs.find((r) => r.status === 'done' && r.included);
+      if (last) return this._go(last.id);
+      return this._empty();
+    }
+    if (this.run?.id === id && (this.live || this.run.status === 'done')) { this.layout(); return; }
+    await this.open(id);
+  }
+
+  _go(id) { history.replaceState(null, '', `#studio/${id}`); return this.show(id); }
+
+  _empty() {
+    this.run = null;
+    $('#studio-empty').hidden = false;
+    $('#studio-main').hidden = $('#studio-side').hidden = true;
+  }
+
+  async open(id) {
+    let run;
+    try {
+      run = await api.run(id);
+    } catch (e) {
+      toast(e.message, { kind: 'error' });
+      return this._empty();
+    }
+    const job = this.app.jobs.job;
+    const live = job?.kind === 'run' && job.status === 'running' && job.run_id === id;
+    this.setRun(run, live ? job.frames : null);
+  }
+
+  /** Before the run folder exists: only the progress card. */
+  _showLive(job) {
+    this.run = null;
+    this.live = true;
+    this.frames = [];
+    this._reveal();
+    $('#run-title').textContent = job.title;
+    $('#run-sub').textContent = 'Finding satellite passes…';
+    this.renderStrip();
+    this.renderProgress(job);
+    this.draw();
+  }
+
+  setRun(run, liveFrames = null) {
+    this.stop();
+    this.run = run;
+    this.live = !!liveFrames;
+    this.frames = liveFrames ? [...liveFrames] : run.frames;
+    this.pending = {};
+    this.filter = 'all';
+    $$('#strip-filter button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === 'all'));
+    const first = this.frames.findIndex((f) => f.include);
+    this.cur = this.live ? Math.max(0, this.frames.length - 1) : Math.max(0, first);
+    this._reveal();
+    $('#run-title').textContent = run.title;
+    $('#run-sub').textContent = this._subtitle(run);
+    $('#title-text').value = run.title;
+    $('#title-sub').value = this._span(run.config);
+    this.renderProgress(this.live ? this.app.jobs.job : null);
+    this.showFailure();
+    this.renderStrip();
+    this.renderDetails();
+    this.renderExports();
+    this.updateSummary();
+    this.layout();
+    requestAnimationFrame(() => this.scrollToCurrent());
+  }
+
+  _reveal() {
+    $('#studio-empty').hidden = true;
+    $('#studio-main').hidden = $('#studio-side').hidden = false;
+  }
+
+  _span(c) {
+    const a = monthYear(c.start), b = monthYear(c.end);
+    return a === b ? a : `${a} – ${b}`;
+  }
+
+  _subtitle(run) {
+    const c = run.config, a = c.area;
+    const season = c.months.length ? ` · ${seasonLabel(c.months)} only` : '';
+    return `${run.source.name} · ${this._span(c)}${season} · ${a.width_km < 10 ? a.width_km.toFixed(1) : Math.round(a.width_km)} km wide · ${a.aspect}`;
+  }
+
+  showFailure() {
+    const run = this.run, box = $('#failed');
+    const bad = run && !this.live && run.status !== 'done' && !run.frames.length;
+    box.hidden = !bad;
+    if (!bad) return;
+    const msg = run.status === 'cancelled' ? 'This run was cancelled before any frames were made.' : (run.error || 'This run failed.');
+    box.innerHTML = `${icon('warn')}<p>${esc(msg)}</p><button class="btn" type="button">${icon('map')}Change settings and try again</button>`;
+    $('button', box).onclick = () => this.app.editRun(run.config);
+  }
+
+  // ------------------------------------------------------------ live progress
+
+  onJob(j) {
+    if (j.kind === 'export') return this._exportProgress(j);
+    const page = this.app.page === 'studio';
+    if (j.status === 'running') {
+      if (j.run_id && !this.run && this.live && page) {
+        // the run folder now exists: switch to its address and details
+        history.replaceState(null, '', `#studio/${j.run_id}`);
+        this.open(j.run_id);
+        return;
+      }
+      if (this.live && (!this.run || this.run.id === j.run_id)) {
+        this.renderProgress(j);
+        if (j.newFrames?.length && this.run) this._addFrames(j.newFrames);
+      }
+      return;
+    }
+    // finished
+    const mine = this.live && (!this.run || this.run.id === j.run_id);
+    this.app.history?.refresh();
+    this.app.estimate?.updateMake();
+    if (j.status === 'done') {
+      const kept = j.result?.stats?.kept ?? 0;
+      toast(`Timelapse ready: ${kept} clear frames. Check them, then export.`, mine || page ? {} : { action: { label: 'Open', onClick: () => { location.hash = `#studio/${j.run_id}`; } } });
+      if (mine) { this.live = false; this.open(j.run_id); }
+    } else if (j.status === 'cancelled') {
+      toast('Cancelled. Imagery downloaded so far is kept, so trying again is quicker.', { kind: 'info' });
+      if (mine) { this.live = false; if (j.run_id) this.open(j.run_id); else location.hash = '#create'; }
+    } else {
+      toast(j.error || 'The timelapse could not be made.', { kind: 'error' });
+      if (mine) {
+        this.live = false;
+        if (j.run_id) this.open(j.run_id);
+        else { this.renderProgress(null); this._failedNoRun(j); }
+      }
+    }
+  }
+
+  _failedNoRun(j) {
+    const box = $('#failed');
+    box.hidden = false;
+    box.innerHTML = `${icon('warn')}<p>${esc(j.error || 'The timelapse could not be made.')}</p><a class="btn" href="#create">${icon('map')}Back to the map</a>`;
+  }
+
+  renderProgress(j) {
+    const card = $('#progress');
+    card.hidden = !j || j.status !== 'running';
+    $('#controls').hidden = !this.frames.length;
+    if (card.hidden) return;
+    if (this._prog?.job !== j.id) this._prog = { job: j.id, passes: 0, downloaded: false };
+    const p = this._prog;
+    if (j.stage === 'find' && j.total) p.passes = j.total;
+    if (j.stage === 'download') p.downloaded = true;
+    const at = STAGES.findIndex(([k]) => k === j.stage);
+    const passes = p.passes || this.run?.stats?.passes;
+    const counts = {
+      find: passes ? `${fmtInt(passes)} found` : '',
+      download: j.stage === 'download' ? `${fmtInt(j.done)} / ${fmtInt(j.total)}` : at > 1 ? (p.downloaded ? 'done' : 'already downloaded') : '',
+      frames: j.stage === 'frames' ? `${fmtInt(j.done)} / ${fmtInt(j.total)}` : '',
+    };
+    $('#stages').innerHTML = STAGES.map(([k, label], i) => {
+      const cls = i < at ? 'done' : i === at ? 'active' : '';
+      return `<li class="${cls}"><span class="s-ico"></span><span>${label}</span><span>${i <= at ? esc(counts[k] || '') : ''}</span></li>`;
+    }).join('');
+    $('#prog-bar').style.width = `${j.percent}%`;
+    $('#prog-title').textContent = j.message === 'Cancelling…' ? 'Cancelling…' : 'Making your timelapse';
+  }
+
+  _addFrames(list) {
+    const follow = !this.playing && this.cur >= this.frames.length - 1;
+    this.frames.push(...list);
+    if (follow) this.cur = this.frames.length - 1;
+    $('#controls').hidden = false;
+    this.renderStrip();
+    this.updateSummary();
+    this.draw();
+    if (follow) this.scrollToCurrent();
+  }
+
+  // ------------------------------------------------------------ player
+
+  url(f, kind = 'image') { return `/files/runs/${this.run.id}/${f[kind]}`; }
+
+  image(f) {
+    let img = this.images.get(this.url(f));
+    if (!img) {
+      img = new Image();
+      img.decoding = 'async';
+      img.src = this.url(f);
+      img.onload = () => { if (this.frames[this.cur] === f && !this.playing) this.draw(); };
+      this.images.set(this.url(f), img);
+    }
+    return img;
+  }
+
+  ratio() {
+    const g = this.run?.grid;
+    if (g) return g.width / g.height;
+    const [a, b] = ASPECT[this.app.create.state.area.aspect] || [16, 9];
+    return a / b;
+  }
+
+  layout() {
+    if (this.app.page !== 'studio' || $('#studio-main').hidden) return;
+    const stage = $('#stage'), box = $('#frame-box');
+    const ar = this.ratio();
+    const sw = stage.clientWidth, sh = Math.max(200, stage.clientHeight);
+    let w = sw, h = w / ar;
+    if (h > sh) { h = sh; w = h * ar; }
+    box.style.width = `${Math.floor(w)}px`;
+    box.style.height = `${Math.floor(h)}px`;
+    const dpr = window.devicePixelRatio || 1;
+    const c = $('#player');
+    c.width = Math.max(1, Math.round(w * dpr));
+    c.height = Math.max(1, Math.round(h * dpr));
+    this.draw();
+  }
+
+  visible() {
+    if (this.filter === 'in') return this.frames.filter((f) => f.include);
+    if (this.filter === 'out') return this.frames.filter((f) => !f.include);
+    return this.frames;
+  }
+
+  /** Draw the current frame, a crossfade into `fade.to`, or the title card. */
+  draw({ fade = null, title = false } = {}) {
+    const c = $('#player'), ctx = c.getContext('2d');
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, c.width, c.height);
+    const f = this.frames[this.cur];
+    if (title) {
+      this.drawTitle(ctx, c.width, c.height);
+    } else if (f && this.run) {
+      const img = this.image(f);
+      if (img.complete && img.naturalWidth) ctx.drawImage(img, 0, 0, c.width, c.height);
+      if (fade) {
+        const next = this.image(fade.to);
+        if (next.complete && next.naturalWidth) {
+          ctx.globalAlpha = fade.a;
+          ctx.drawImage(next, 0, 0, c.width, c.height);
+          ctx.globalAlpha = 1;
+        }
+      }
+    }
+    $('#veil').hidden = title || this.playing || !f || f.include || this.live;
+    this.updateReadout();
+    this.markCurrent();
+  }
+
+  /** A preview of the title card. The exported one is drawn by the server in the same layout. */
+  drawTitle(ctx, w, h) {
+    const first = this.frames.find((f) => f.include);
+    if (first) {
+      const img = this.image(first);
+      if (img.complete && img.naturalWidth) {
+        ctx.filter = `blur(${Math.max(4, Math.sqrt(w * h) / 90)}px)`;
+        ctx.drawImage(img, 0, 0, w, h);
+        ctx.filter = 'none';
+      }
+      ctx.fillStyle = 'rgba(8, 10, 14, .6)';
+      ctx.fillRect(0, 0, w, h);
+    }
+    const s = Math.sqrt(w * h);
+    const title = $('#title-text').value.trim(), sub = $('#title-sub').value.trim();
+    const fit = (text, size, weight) => {
+      let px = size;
+      do { ctx.font = `${weight} ${px}px "Segoe UI", system-ui, sans-serif`; px *= 0.92; } while (px > 10 && ctx.measureText(text).width > w * 0.88);
+    };
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const gap = title && sub ? s / 40 : 0;
+    const th = title ? s / 13 : 0, sh = sub ? s / 30 : 0;
+    let y = (h - th - gap - sh) / 2;
+    if (title) { fit(title, s / 13, 400); ctx.fillStyle = '#fff'; ctx.fillText(title, w / 2, y + th / 2); y += th + gap; }
+    if (sub) { fit(sub, s / 30, 400); ctx.fillStyle = '#c8d0dc'; ctx.fillText(sub, w / 2, y + sh / 2); }
+    const credit = first && this.run?.credits?.[first.date.slice(0, 4)];
+    if (credit) {
+      const m = Math.max(8, s / 60);
+      ctx.font = `${Math.max(10, s / 52)}px system-ui, sans-serif`;
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'bottom';
+      ctx.fillStyle = '#fff';
+      ctx.fillText(credit, w - m, h - m);
+    }
+  }
+
+  updateReadout() {
+    const list = this.visible();
+    const f = this.frames[this.cur];
+    const pos = list.indexOf(f);
+    const scrub = $('#scrub');
+    scrub.max = Math.max(0, list.length - 1);
+    scrub.value = Math.max(0, pos);
+    scrub.style.setProperty('--fill', `${list.length > 1 ? (Math.max(0, pos) / (list.length - 1)) * 100 : 0}%`);
+    $('#readout').innerHTML = list.length && f ? `<b>${pos + 1}</b> / ${list.length}<span class="rd-date"> · ${esc(longDate(f))}</span>` : (this.live ? 'Frames appear here as they are made' : 'No frames');
+    $('#play').innerHTML = icon(this.playing ? 'pause' : 'play', 'fill');
+    $('#play').setAttribute('aria-label', this.playing ? 'Pause' : 'Play');
+  }
+
+  step(dir) {
+    this.stop();
+    const list = this.visible();
+    if (!list.length) return;
+    let pos = list.indexOf(this.frames[this.cur]);
+    pos = clamp((pos < 0 ? 0 : pos) + dir, 0, list.length - 1);
+    this.cur = this.frames.indexOf(list[pos]);
+    this.draw();
+    this.scrollToCurrent();
+  }
+
+  /** Play the frames in the video, timed as the export will be. */
+  play() {
+    const seq = this.frames.filter((f) => f.include);
+    if (!seq.length || !this.run) return;
+    seq.forEach((f) => this.image(f));
+    this.playing = true;
+    let idx = Math.max(0, seq.indexOf(this.frames[this.cur]));
+    const withTitle = $('#title-on').checked;
+    let onTitle = withTitle && idx === 0;
+    let t0 = performance.now();
+    const tick = (ts) => {
+      if (!this.playing) return;
+      const dur = 1000 / this.settings.fps;
+      const last = idx === seq.length - 1;
+      const el = ts - t0;
+      if (onTitle) {
+        this.draw({ title: true });
+        if (el >= TITLE_MS) { onTitle = false; t0 = ts; }
+      } else {
+        this.cur = this.frames.indexOf(seq[idx]);
+        const start = dur * (1 - FADE_SHARE);
+        if (this.settings.crossfade && !last && el > start) this.draw({ fade: { to: seq[idx + 1], a: clamp((el - start) / (dur - start), 0, 1) } });
+        else this.draw();
+        if (el >= dur + (last && this.settings.hold ? HOLD_MS : 0)) {
+          idx = (idx + 1) % seq.length;
+          if (idx === 0 && withTitle) onTitle = true;
+          t0 = ts;
+          this.scrollToCurrent();
+        }
+      }
+      this.raf = requestAnimationFrame(tick);
+    };
+    this.raf = requestAnimationFrame(tick);
+  }
+
+  stop() {
+    if (!this.playing) return;
+    this.playing = false;
+    cancelAnimationFrame(this.raf);
+    this.draw();
+  }
+
+  togglePlay() { if (this.playing) this.stop(); else this.play(); }
+
+  _key(e) {
+    if (this.app.page !== 'studio' || !this.run || e.target.closest('input, select, textarea, [contenteditable]') || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === ' ' && !e.target.closest('button')) { e.preventDefault(); this.togglePlay(); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); this.step(-1); }
+    else if (e.key === 'ArrowRight') { e.preventDefault(); this.step(1); }
+    else if (e.key.toLowerCase() === 'x' && this.frames[this.cur]) this.toggle(this.frames[this.cur]);
+  }
+
+  // ------------------------------------------------------------ filmstrip and review
+
+  setFilter(v) {
+    this.filter = v;
+    $$('#strip-filter button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === v));
+    this.renderStrip();
+    this.updateReadout();
+  }
+
+  why(f) {
+    if (f.include) return f.keep ? '' : 'by you';
+    return f.keep ? 'by you' : WHY_SHORT[f.why] || '';
+  }
+
+  renderStrip() {
+    const strip = $('#strip');
+    const list = this.visible();
+    const ar = this.ratio();
+    strip.style.setProperty('--ar', `${ar}`);
+    const w = Math.round(clamp(64 * ar, 52, 112));
+    if (!list.length) {
+      const why = this.live ? 'Frames appear here as they are made.'
+        : !this.frames.length ? 'No frames were made.'
+          : this.filter === 'out' ? 'No frames are left out.' : 'No frames are in the video. Pick “All” and tick the frames you want.';
+      strip.innerHTML = `<p class="hint" style="padding:16px 4px">${why}</p>`;
+    } else {
+      strip.innerHTML = list.map((f) => {
+        const i = this.frames.indexOf(f);
+        const label = `${longDate(f)}: ${f.include ? 'in the video' : 'left out'}. ${f.reason}`;
+        return `<div class="thumb${f.include ? '' : ' out'}" data-i="${i}" style="width:${w}px">
+          <button class="thumb-hit" type="button" aria-label="${esc(label)}" title="${esc(f.reason)}"><img src="${this.url(f, 'thumb')}" alt="" loading="lazy" decoding="async"><span class="t-label"><span>${esc(shortDate(f))}</span><em>${esc(this.why(f))}</em></span></button>
+          <button class="inc" type="button" ${this.live ? 'hidden' : ''} aria-pressed="${f.include}" aria-label="${f.include ? 'Leave out' : 'Put back'} ${esc(shortDate(f))}" title="${f.include ? 'In the video. Click to leave it out' : `Left out: ${esc(f.reason)}. Click to put it back`}">${icon(f.include ? 'check' : 'x', 'sm')}</button>
+        </div>`;
+      }).join('');
+    }
+    this.updateCounts();
+    this.markCurrent();
+  }
+
+  _stripClick(e) {
+    const el = e.target.closest('.thumb');
+    if (!el) return;
+    const f = this.frames[+el.dataset.i];
+    if (e.target.closest('.inc')) return this.toggle(f);
+    this.stop();
+    this.cur = +el.dataset.i;
+    this.draw();
+  }
+
+  toggle(f) {
+    if (this.live || !this.run) return;
+    f.include = !f.include;
+    this.pending[f.id] = f.include;
+    this.saveChoices();
+    const scroll = $('#strip').scrollLeft;
+    this.renderStrip();
+    $('#strip').scrollLeft = scroll;
+    this.renderDetails();
+    this.updateSummary();
+    if (f === this.frames[this.cur]) this.draw();
+  }
+
+  saveChoices = debounce(() => this.flushChoices(), 500);
+
+  async flushChoices() {
+    const include = this.pending;
+    if (!this.run || !Object.keys(include).length) return;
+    this.pending = {};
+    try {
+      await api.chooseFrames(this.run.id, include);
+    } catch (e) {
+      toast(`Your frame choices were not saved: ${e.message}`, { kind: 'error' });
+    }
+  }
+
+  updateCounts() {
+    const n = this.frames.filter((f) => f.include).length;
+    $('#n-all').textContent = fmtInt(this.frames.length);
+    $('#n-in').textContent = fmtInt(n);
+    $('#n-out').textContent = fmtInt(this.frames.length - n);
+  }
+
+  markCurrent() {
+    $$('#strip .thumb.current').forEach((el) => el.classList.remove('current'));
+    $(`#strip .thumb[data-i="${this.cur}"]`)?.classList.add('current');
+  }
+
+  scrollToCurrent() {
+    const el = $(`#strip .thumb[data-i="${this.cur}"]`);
+    if (!el) return;
+    const strip = $('#strip');
+    const l = el.offsetLeft - strip.offsetLeft, r = l + el.offsetWidth;
+    if (l < strip.scrollLeft || r > strip.scrollLeft + strip.clientWidth) {
+      strip.scrollTo({ left: l - strip.clientWidth / 2 + el.offsetWidth / 2, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    }
+  }
+
+  // ------------------------------------------------------------ details
+
+  setTab(v) {
+    $$('#side-tabs button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === v));
+    $('#tab-export').hidden = v !== 'export';
+    $('#tab-details').hidden = v !== 'details';
+  }
+
+  renderDetails() {
+    const run = this.run;
+    if (!run) return;
+    const c = run.config, a = c.area, g = run.grid, st = run.stats || {};
+    const km = (v) => (v < 10 ? v.toFixed(1) : Math.round(v));
+    const [ra, rb] = ASPECT[a.aspect];
+    const inc = this.frames.filter((f) => f.include).length;
+    const mode = this.app.config.modes.find((m) => m.key === c.mode)?.name || c.mode;
+    const rows = [
+      ['Satellite', `${run.source.name}, ${run.source.resolution_m} m pixels`],
+      ['Area', `${km(a.width_km)} × ${km((a.width_km * rb) / ra)} km (${a.aspect})`],
+      ['Image size', `${fmtInt(g.width)} × ${fmtInt(g.height)} px`],
+      ['Time span', `${c.start} to ${c.end}`],
+      ['Season', seasonLabel(c.months)],
+      ['Frames', mode],
+      ['Passes found', st.passes != null ? fmtInt(st.passes) : '–'],
+      ['In the video', `${fmtInt(inc)} of ${fmtInt(this.frames.length)}`],
+    ];
+    if (st.seconds != null) rows.push(['Made in', `${Math.round(st.seconds)} s (${fmtInt(st.downloaded)} downloaded, ${fmtInt(st.cached)} already here)`]);
+    const failed = Object.keys(st.failed || {}).length;
+    if (failed) rows.push(['Could not download', `${failed} pass${failed > 1 ? 'es' : ''}`]);
+    $('#run-kv').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
+
+    const out = this.frames.filter((f) => !f.include);
+    const counts = {};
+    for (const f of out) { const k = f.keep ? 'you' : f.why || 'cloud'; counts[k] = (counts[k] || 0) + 1; }
+    const added = this.frames.filter((f) => f.include && !f.keep).length;
+    const groups = Object.entries(WHY).filter(([k]) => counts[k]).map(([k, label]) => [label, counts[k]]);
+    if (added) groups.push(['Put back by you', added]);
+    const max = Math.max(1, ...groups.map(([, n]) => n));
+    $('#reasons').innerHTML = groups.length
+      ? groups.map(([k, n]) => `<div class="reason"><span>${esc(k)}</span><span class="n">${n}</span><div class="bar"><i style="width:${(n / max) * 100}%"></i></div></div>`).join('')
+      : '<p class="hint">Every frame is in the video.</p>';
+  }
+
+  // ------------------------------------------------------------ export
+
+  frameSize() {
+    const g = this.run?.grid;
+    if (!g) return [0, 0];
+    const f = scaleFactor(g.width, g.height);
+    return [g.width * f, g.height * f];
+  }
+
+  /** Same sizes as compose.output_size on the server. */
+  outputSize(size = this.settings.size) {
+    if (size === 'orig') { const [w, h] = this.frameSize(); return [Math.floor(w / 2) * 2, Math.floor(h / 2) * 2]; }
+    const [a, b] = ASPECT[this.run?.config.area.aspect || '16:9'];
+    const short = size === '1080' ? 1080 : 720;
+    return a >= b ? [Math.round((short * a) / b / 2) * 2, short] : [short, Math.round((short * b) / a / 2) * 2];
+  }
+
+  updateSummary() {
+    const run = this.run;
+    const n = this.frames.filter((f) => f.include).length;
+    const busy = this.live || !run || run.status !== 'done';
+    const [w, h] = run ? this.outputSize() : [0, 0];
+    const secs = n / this.settings.fps + ($('#title-on').checked ? TITLE_MS / 1000 : 0) + (this.settings.hold && n ? HOLD_MS / 1000 : 0);
+    $('#export-summary').textContent = this.live ? 'Waiting for frames…' : run ? `${fmtInt(n)} frames · ${w} × ${h}` : '';
+    $('#export-len').textContent = busy ? '' : `${secs.toFixed(1)} s`;
+    if (!this.exporting) {
+      $('#export-label').textContent = `Export ${FORMAT_NAMES[this.settings.format]}`;
+      $('#export').disabled = !n || busy || this.app.jobs.running;
+      $('#zip').disabled = !n || busy || this.app.jobs.running;
+    }
+    const sizes = { 1080: 'Full HD', 720: 'HD', orig: 'Original pixels' };
+    if (run) $$('#size option').forEach((o) => { const [ow, oh] = this.outputSize(o.value); o.textContent = `${sizes[o.value]} (${ow} × ${oh})`; });
+  }
+
+  exportConfig(format) {
+    const s = this.settings;
+    const titled = $('#title-on').checked;
+    return {
+      format, size: s.size, fps: s.fps, crossfade: s.crossfade, hold: s.hold,
+      title_card: titled && format !== 'zip', title: $('#title-text').value, subtitle: $('#title-sub').value, encoder: 'browser',
+    };
+  }
+
+  async export(format) {
+    const run = this.run;
+    if (!run || this.exporting) return;
+    this.stop();
+    await this.flushChoices();
+    const cfg = this.exportConfig(format);
+    let encode = null;
+    if (format === 'mp4') {
+      const [w, h] = this.outputSize();
+      const mod = await import('./export.js').catch(() => null);
+      if (mod && await mod.canMakeMp4(w, h)) encode = mod.encodeMp4;
+      else if (this.app.config.features.ffmpeg) cfg.encoder = 'ffmpeg';
+      else return toast('This browser cannot make MP4 videos. Use a current Edge or Chrome, or export WebP.', { kind: 'error' });
+    }
+    this.exporting = { format, run: run.id, cancelled: false, encode };
+    this._exportUi(true, format === 'zip' ? 'Packing frames…' : 'Preparing pictures…', 0);
+    try {
+      await this.app.jobs.startExport(run.id, cfg);
+    } catch (e) {
+      this.exporting = null;
+      this._exportUi(false);
+      toast(e.message, { kind: 'error' });
+    }
+  }
+
+  async _exportProgress(j) {
+    const ex = this.exporting;
+    if (!ex) { this.updateSummary(); return; } // another tab's export
+    const share = ex.encode ? 0.4 : 1;
+    if (j.status === 'running') {
+      const what = j.stage === 'encode' ? 'Encoding MP4 with FFmpeg…' : ex.format === 'zip' ? 'Packing frames…' : `Preparing pictures (${j.done} / ${j.total})…`;
+      this._exportUi(true, what, j.percent * share);
+      return;
+    }
+    if (j.status !== 'done') {
+      this.exporting = null;
+      this._exportUi(false);
+      if (j.status === 'failed') toast(j.error || 'The export failed.', { kind: 'error' });
+      return;
+    }
+    let name = j.result.name;
+    try {
+      if (ex.encode) {
+        const blob = await ex.encode(j.result, (done, total) => this._exportUi(true, `Encoding MP4 in your browser (${done} / ${total})…`, 40 + 55 * (done / total)), () => ex.cancelled);
+        if (!blob) throw Object.assign(new Error('Cancelled'), { cancelled: true });
+        this._exportUi(true, 'Saving…', 97);
+        await api.uploadExport(ex.run, name, blob);
+      }
+      this.exporting = null;
+      this._exportUi(false);
+      if (this.run?.id === ex.run) await this.refreshExports();
+      const url = `/files/runs/${ex.run}/exports/${encodeURIComponent(name)}?download=1`;
+      toast(`Exported ${name}`, { action: { label: 'Download', onClick: () => { location.href = url; } } });
+    } catch (e) {
+      this.exporting = null;
+      this._exportUi(false);
+      if (!e.cancelled) toast(`The MP4 could not be made: ${e.message}`, { kind: 'error' });
+    }
+  }
+
+  async cancelExport() {
+    if (!this.exporting) return;
+    this.exporting.cancelled = true;
+    if (this.app.jobs.running) await this.app.jobs.cancel().catch(() => {});
+  }
+
+  _exportUi(on, text = '', percent = 0) {
+    $('#export-bar').hidden = !on;
+    $('#export-status').hidden = !on;
+    $('#export-status').textContent = text;
+    $('i', $('#export-bar')).style.width = `${percent}%`;
+    $('#export-label').textContent = on ? 'Cancel export' : `Export ${FORMAT_NAMES[this.settings.format]}`;
+    $('#export').classList.toggle('btn-primary', !on);
+    $('#zip').disabled = on;
+    if (on) $('#export').disabled = false;
+    else this.updateSummary();
+  }
+
+  async refreshExports() {
+    try {
+      const r = await api.run(this.run.id);
+      this.run.exports = r.exports;
+    } catch { /* keep the old list */ }
+    this.renderExports();
+  }
+
+  renderExports() {
+    const list = this.run?.exports || [];
+    $('#exports').innerHTML = list.map((x) => {
+      const kind = x.name.split('.').pop();
+      return `<li>${icon(kind === 'zip' ? 'archive' : 'film', 'sm')}<span class="x-name" title="${esc(x.name)}">${esc(x.name)}</span><span class="x-size">${fmtBytes(x.bytes)}</span>
+        <a class="icon-btn" href="${x.url}?download=1" aria-label="Download ${esc(x.name)}" title="Download">${icon('download', 'sm')}</a>
+        <button class="icon-btn" type="button" data-del="${esc(x.name)}" aria-label="Delete ${esc(x.name)}" title="Delete">${icon('trash', 'sm')}</button></li>`;
+    }).join('');
+  }
+
+  async _exportsClick(e) {
+    const b = e.target.closest('[data-del]');
+    if (!b || !this.run) return;
+    const name = b.dataset.del;
+    if (!confirm(`Delete ${name}? This cannot be undone.`)) return;
+    try {
+      await api.deleteExport(this.run.id, name);
+      await this.refreshExports();
+    } catch (err) {
+      toast(err.message, { kind: 'error' });
+    }
+  }
+}

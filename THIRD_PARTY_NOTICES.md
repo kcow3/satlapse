@@ -7,6 +7,9 @@ satlapse is licensed under the Apache License 2.0 (see `LICENSE`). It uses the s
 | Component | Version | Licence | Location |
 |---|---|---|---|
 | MapLibre GL JS | 6.22.0 | BSD-3-Clause | `src/satlapse/web/static/vendor/maplibre/` (licence file included) |
+| mediabunny | 1.66.8 | MPL-2.0 | `src/satlapse/web/static/vendor/mediabunny/` (unmodified npm build, licence file included) |
+
+mediabunny only puts the browser's own H.264 video into an MP4 file; no video codec ships with satlapse. Its source is at https://github.com/Vanilagy/mediabunny.
 
 ## Python packages (installed from PyPI, not included in this repository)
 
