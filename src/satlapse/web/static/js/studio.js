@@ -52,6 +52,7 @@ export class Studio {
     this.images = new Map();
     this.pending = {};
     this.exporting = null;
+    this.mode = 'play'; // or 'compare'
     this.settings = this._loadSettings();
   }
 
@@ -73,6 +74,15 @@ export class Studio {
       try { await this.app.jobs.cancel(); } catch (e) { toast(e.message, { kind: 'error' }); }
     };
     $('#edit-run').onclick = () => this.run && this.app.editRun(this.run.config);
+    $('#run-view').onchange = (e) => this.changeView(e.target.value);
+    $$('#mode-seg button').forEach((b) => { b.onclick = () => this.setMode(b.dataset.v); });
+    $('#cmp-range').oninput = () => this._split();
+    $('#cmp-sel-a').onchange = $('#cmp-sel-b').onchange = () => this.drawCompare();
+    $('#swap').onclick = () => {
+      const a = $('#cmp-sel-a'), b = $('#cmp-sel-b');
+      [a.value, b.value] = [b.value, a.value];
+      this.drawCompare();
+    };
     $('#strip').addEventListener('click', (e) => this._stripClick(e));
 
     $$('#formats .fmt').forEach((b) => { b.onclick = () => { this.settings.format = b.dataset.v; this._settingsChanged(); }; });
@@ -196,8 +206,12 @@ export class Studio {
     $('#run-sub').textContent = this._subtitle(run);
     $('#title-text').value = run.title;
     $('#title-sub').value = this._span(run.config);
-    this.renderProgress(this.live ? this.app.jobs.job : null);
+    const job = this.app.jobs.job;
+    const redrawing = job?.kind === 'render' && job.status === 'running' && job.run_id === run.id;
+    this.renderProgress(this.live || redrawing ? job : null);
     this.showFailure();
+    this._syncView();
+    this.applyMode();
     this.renderStrip();
     this.renderDetails();
     this.renderExports();
@@ -232,10 +246,122 @@ export class Studio {
     $('button', box).onclick = () => this.app.editRun(run.config);
   }
 
+  // ------------------------------------------------------------ views
+
+  /** The "Show as" picker and the view explanation follow the run on screen. */
+  _syncView() {
+    const views = this.app.config.views, run = this.run;
+    const sel = $('#run-view');
+    sel.innerHTML = views.map((v) => `<option value="${v.key}">${esc(v.name)}</option>`).join('');
+    sel.value = run.config.view;
+    const busy = this.app.jobs.running;
+    sel.disabled = this.live || run.status !== 'done' || busy;
+    $('#view-pick').title = this.live ? 'Choose another view once the timelapse is made'
+      : busy ? 'Wait for the current job to finish' : 'Redraws the frames from the downloaded imagery';
+    const v = views.find((x) => x.key === run.config.view) || views[0];
+    $('#run-view-name').textContent = `What you are looking at: ${v.name}`;
+    $('#run-view-text').innerHTML = v.explain; // trusted text from the app's own config
+    $('#run-view-legend').hidden = !v.legend;
+    if (v.legend) {
+      $('#run-legend-bar').style.background = `linear-gradient(90deg,${v.legend.stops.join(',')})`;
+      $('#run-legend-l').textContent = v.legend.left;
+      $('#run-legend-r').textContent = v.legend.right;
+    }
+  }
+
+  async changeView(view) {
+    const run = this.run;
+    if (!run || view === run.config.view) return;
+    this.stop();
+    try {
+      await this.app.jobs.startRender(run.id, view);
+    } catch (e) {
+      toast(e.message, { kind: 'error' });
+      $('#run-view').value = run.config.view;
+    }
+  }
+
+  _onRender(j) {
+    const name = this.app.config.views.find((v) => v.key === j.result?.view)?.name;
+    const here = this.run?.id === j.run_id;
+    if (j.status === 'running') {
+      if (here) { this.renderProgress(j); $('#run-view').disabled = true; }
+      return;
+    }
+    this.app.history?.refresh();
+    this.app.estimate?.updateMake();
+    if (j.status === 'done') {
+      toast(`Showing as ${name}. Exports from now on use this view.`);
+      if (here) this.open(j.run_id);
+    } else {
+      toast(j.status === 'cancelled' ? 'Cancelled. The frames are as they were.' : (j.error || 'The frames could not be redrawn.'),
+        { kind: j.status === 'cancelled' ? 'info' : 'error' });
+      if (here) { this.renderProgress(null); this._syncView(); }
+    }
+  }
+
+  // ------------------------------------------------------------ before/after compare
+
+  setMode(mode) {
+    if (mode === 'compare' && !this._canCompare()) return;
+    this.mode = mode;
+    this.applyMode();
+  }
+
+  _canCompare() { return !this.live && this.frames.filter((f) => f.include).length >= 2; }
+
+  applyMode() {
+    if (this.mode === 'compare' && !this._canCompare()) this.mode = 'play';
+    const cmp = this.mode === 'compare';
+    $$('#mode-seg button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === this.mode));
+    const btn = $('#mode-seg button[data-v=compare]');
+    btn.disabled = !this._canCompare();
+    btn.title = btn.disabled ? 'Needs two frames in the video' : '';
+    $('#cmp').hidden = !cmp;
+    $('#player').hidden = cmp;
+    $('#controls').hidden = cmp || !this.frames.length;
+    $('#cmp-pickers').hidden = !cmp;
+    if (cmp) {
+      this.stop();
+      $('#veil').hidden = true;
+      const inc = this.frames.filter((f) => f.include);
+      const opts = inc.map((f) => `<option value="${esc(f.id)}">${esc(longDate(f))}</option>`).join('');
+      const a = $('#cmp-sel-a'), b = $('#cmp-sel-b');
+      const keepA = a.value, keepB = b.value;
+      a.innerHTML = b.innerHTML = opts;
+      const has = (id) => inc.some((f) => f.id === id);
+      a.value = has(keepA) ? keepA : inc[0].id;
+      b.value = has(keepB) && keepB !== a.value ? keepB : inc[inc.length - 1].id;
+    }
+    this.draw();
+  }
+
+  drawCompare() {
+    if (this.mode !== 'compare' || !this.run) return;
+    const byId = (id) => this.frames.find((f) => f.id === id);
+    for (const [side, f, word] of [['a', byId($('#cmp-sel-a').value), 'Before'], ['b', byId($('#cmp-sel-b').value), 'After']]) {
+      const c = $(`#cmp-${side}`), ctx = c.getContext('2d');
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, c.width, c.height);
+      if (f) {
+        const img = this.image(f);
+        if (img.complete && img.naturalWidth) ctx.drawImage(img, 0, 0, c.width, c.height);
+      }
+      $(`#cmp-tag-${side}`).textContent = f ? `${word} · ${longDate(f)}` : '';
+    }
+    // frames in a view with a colour scale carry its legend top-right: keep the After tag below it
+    const legend = this.app.config.views.find((v) => v.key === this.run.config.view)?.legend;
+    $('#cmp-tag-b').classList.toggle('below-legend', !!legend);
+    this._split();
+  }
+
+  _split() { $('#frame-box').style.setProperty('--split', `${$('#cmp-range').value}%`); }
+
   // ------------------------------------------------------------ live progress
 
   onJob(j) {
     if (j.kind === 'export') return this._exportProgress(j);
+    if (j.kind === 'render') return this._onRender(j);
     const page = this.app.page === 'studio';
     if (j.status === 'running') {
       if (j.run_id && !this.run && this.live && page) {
@@ -281,8 +407,15 @@ export class Studio {
   renderProgress(j) {
     const card = $('#progress');
     card.hidden = !j || j.status !== 'running';
-    $('#controls').hidden = !this.frames.length;
+    $('#controls').hidden = !this.frames.length || this.mode === 'compare';
     if (card.hidden) return;
+    if (j.kind === 'render') {
+      const name = j.title.match(/\(([^)]+)\)$/)?.[1] || 'another view'; // the job's title ends with the view's name
+      $('#stages').innerHTML = `<li class="active"><span class="s-ico"></span><span>Redrawing frames from the downloaded imagery</span><span>${fmtInt(j.done)} / ${fmtInt(j.total)}</span></li>`;
+      $('#prog-bar').style.width = `${j.percent}%`;
+      $('#prog-title').textContent = `Showing as ${name}`;
+      return;
+    }
     if (this._prog?.job !== j.id) this._prog = { job: j.id, passes: 0, downloaded: false };
     const p = this._prog;
     if (j.stage === 'find' && j.total) p.passes = j.total;
@@ -317,7 +450,8 @@ export class Studio {
 
   // ------------------------------------------------------------ player
 
-  url(f, kind = 'image') { return `/files/runs/${this.run.id}/${f[kind]}`; }
+  // The view is part of the address, so pictures redrawn in another view are not taken from the browser cache.
+  url(f, kind = 'image') { return `/files/runs/${this.run.id}/${f[kind]}?v=${this.run.config.view}`; }
 
   image(f) {
     let img = this.images.get(this.url(f));
@@ -325,7 +459,10 @@ export class Studio {
       img = new Image();
       img.decoding = 'async';
       img.src = this.url(f);
-      img.onload = () => { if (this.frames[this.cur] === f && !this.playing) this.draw(); };
+      img.onload = () => {
+        if (this.mode === 'compare') this.drawCompare();
+        else if (this.frames[this.cur] === f && !this.playing) this.draw();
+      };
       this.images.set(this.url(f), img);
     }
     return img;
@@ -348,9 +485,10 @@ export class Studio {
     box.style.width = `${Math.floor(w)}px`;
     box.style.height = `${Math.floor(h)}px`;
     const dpr = window.devicePixelRatio || 1;
-    const c = $('#player');
-    c.width = Math.max(1, Math.round(w * dpr));
-    c.height = Math.max(1, Math.round(h * dpr));
+    for (const c of [$('#player'), $('#cmp-a'), $('#cmp-b')]) {
+      c.width = Math.max(1, Math.round(w * dpr));
+      c.height = Math.max(1, Math.round(h * dpr));
+    }
     this.draw();
   }
 
@@ -362,6 +500,7 @@ export class Studio {
 
   /** Draw the current frame, a crossfade into `fade.to`, or the title card. */
   draw({ fade = null, title = false } = {}) {
+    if (this.mode === 'compare') return this.drawCompare();
     const c = $('#player'), ctx = c.getContext('2d');
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, c.width, c.height);
@@ -436,6 +575,7 @@ export class Studio {
   }
 
   step(dir) {
+    if (this.mode === 'compare') this.setMode('play');
     this.stop();
     const list = this.visible();
     if (!list.length) return;
@@ -488,7 +628,10 @@ export class Studio {
     this.draw();
   }
 
-  togglePlay() { if (this.playing) this.stop(); else this.play(); }
+  togglePlay() {
+    if (this.mode === 'compare') this.setMode('play');
+    if (this.playing) this.stop(); else this.play();
+  }
 
   _key(e) {
     if (this.app.page !== 'studio' || !this.run || e.target.closest('input, select, textarea, [contenteditable]') || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -544,7 +687,8 @@ export class Studio {
     if (e.target.closest('.inc')) return this.toggle(f);
     this.stop();
     this.cur = +el.dataset.i;
-    this.draw();
+    if (this.mode === 'compare') this.setMode('play');
+    else this.draw();
   }
 
   toggle(f) {
@@ -574,6 +718,8 @@ export class Studio {
   }
 
   updateCounts() {
+    if (this.run && !this._canCompare() && this.mode === 'compare') this.setMode('play');
+    $('#mode-seg button[data-v=compare]').disabled = !this._canCompare();
     const n = this.frames.filter((f) => f.include).length;
     $('#n-all').textContent = fmtInt(this.frames.length);
     $('#n-in').textContent = fmtInt(n);

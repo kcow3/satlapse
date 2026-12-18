@@ -38,6 +38,13 @@ export class Jobs {
     return j;
   }
 
+  async startRender(runId, view) {
+    const j = await api.startRender(runId, view);
+    this.job = { ...j, frames: [] };
+    this.follow();
+    return j;
+  }
+
   /** Resolves with the final snapshot of the job now being followed. */
   finished() {
     return new Promise((resolve) => {
@@ -73,7 +80,7 @@ export class Jobs {
     const pill = $('#job-pill');
     pill.hidden = !j || j.status !== 'running';
     if (pill.hidden) return;
-    const what = j.kind === 'export' ? 'Exporting' : 'Making timelapse';
+    const what = { export: 'Exporting', render: 'Redrawing frames' }[j.kind] || 'Making timelapse';
     $('#job-pill-text').textContent = `${what} · ${Math.round(j.percent)}%`;
     pill.href = j.run_id ? `#studio/${j.run_id}` : '#studio';
   }

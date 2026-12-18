@@ -30,6 +30,7 @@ export const api = {
   deleteRun: (id) => request('DELETE', `/api/runs/${id}`),
   chooseFrames: (id, include) => request('PATCH', `/api/runs/${id}/frames`, { include }),
   startExport: (id, cfg) => request('POST', `/api/runs/${id}/exports`, cfg),
+  startRender: (id, view) => request('POST', `/api/runs/${id}/render`, { view }),
   deleteExport: (id, name) => request('DELETE', `/api/runs/${id}/exports/${encodeURIComponent(name)}`),
   job: () => request('GET', '/api/jobs/current'),
   cancelJob: () => request('POST', '/api/jobs/current/cancel'),

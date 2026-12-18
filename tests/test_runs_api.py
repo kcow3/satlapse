@@ -117,7 +117,7 @@ def test_no_job_means_no_event_stream(client):
 
 
 def test_runs_that_cannot_start(client, app):
-    assert "later update" in client.post("/api/runs", json={**BODY, "view": "plants"}).json()["detail"]
+    assert "Unknown view" in client.post("/api/runs", json={**BODY, "view": "sparkly"}).json()["detail"]
     assert client.post("/api/runs", json={**BODY, "start": "2015-01-01"}).status_code == 400
     r = client.post("/api/runs", json={**BODY, "start": "2025-01-01", "end": "2025-01-31"})
     assert r.status_code == 202

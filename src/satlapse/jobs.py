@@ -154,6 +154,19 @@ def run_work(pipeline: Pipeline, config: RunConfig) -> Callable[[Job], dict]:
     return work
 
 
+def render_work(pipeline: Pipeline, run_id: str, view: str) -> Callable[[Job], dict]:
+    """Draw a run's frames again in another view, from the cache."""
+    def work(job: Job) -> dict:
+        def progress(p: Progress) -> None:
+            job.update(stage="render", done=p.done, total=p.total, message=p.message,
+                       percent=100 * p.done / max(1, p.total))
+
+        pipeline.render(run_id, view, progress=progress, cancel=job.cancel)
+        return {"run_id": run_id, "view": view}
+
+    return work
+
+
 # ------------------------------------------------------------------ exports
 
 def export_work(store: RunStore, run_id: str, config: ExportConfig, ffmpeg: str | None = None) -> Callable[[Job], dict]:

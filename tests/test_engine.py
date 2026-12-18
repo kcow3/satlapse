@@ -19,7 +19,6 @@ from satlapse.models import RunConfig
 from satlapse.pipeline import Cancelled, Pipeline, RunError
 from satlapse.render import NO_DATA_RGB, frame_image, natural, scale_factor, thumbnail
 from satlapse.runs import RunStore
-from satlapse.sources import NotAvailable
 
 
 def config(**kw):
@@ -191,11 +190,6 @@ def test_nothing_found_is_a_readable_error(world):
         world[4].run(config(start=date(2025, 1, 1), end=date(2025, 2, 1)))
 
 
-def test_other_views_are_not_ready_yet(world):
-    with pytest.raises(NotAvailable, match="later update"):
-        world[4].run(config(view="plants"))
-
-
 def test_cancel_stops_and_marks_the_run(world):
     src, catalog, cache, store, pipeline = world
     stop = threading.Event()
@@ -233,9 +227,6 @@ def test_estimate_messages(world):
     e = estimate(config(mode="yearly"), catalog, cache)
     assert e["unit"] == "years" and e["expected"] == 1 and e["runnable"]
     assert any("Very few" in m["text"] for m in e["messages"])
-    e = estimate(config(view="plants"), catalog, cache)
-    assert not e["runnable"]
-    assert any(m["kind"] == "info" and "later update" in m["text"] for m in e["messages"])
 
     small = config(area={**AREA, "width_km": 1})
     assert any("Small area" in m["text"] for m in estimate(small, catalog, cache)["messages"])

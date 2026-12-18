@@ -9,6 +9,8 @@ const ICONS = {
   star: '<path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9Z"/>',
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
   info: '<circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/>',
+  compare: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M12 3v18"/>',
+  swap: '<path d="M4 8h15l-4-4M20 16H5l4 4"/>',
   search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/>',
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   target: '<rect x="4" y="6" width="16" height="12" rx="1.5"/><path d="M12 3v3M12 18v3M1.5 12h2.5M20 12h2.5"/>',

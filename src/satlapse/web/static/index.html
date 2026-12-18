@@ -149,6 +149,13 @@
         <div class="studio-bar">
           <a class="btn btn-ghost" href="#create"><i data-icon="back"></i>Map</a>
           <div class="studio-title"><h1 id="run-title"></h1><p id="run-sub"></p></div>
+          <label class="inline-select" id="view-pick"><span>Show as</span>
+            <select class="field" id="run-view" aria-label="Show as"></select>
+          </label>
+          <div class="seg" id="mode-seg" role="group" aria-label="Player mode">
+            <button type="button" data-v="play" aria-pressed="true"><i data-icon="play" class="sm"></i>Play</button>
+            <button type="button" data-v="compare" aria-pressed="false"><i data-icon="compare"></i>Compare</button>
+          </div>
         </div>
 
         <div class="stage-wrap">
@@ -156,6 +163,14 @@
             <div class="frame-box" id="frame-box">
               <canvas id="player"></canvas>
               <div class="excluded-veil" id="veil" hidden><span><i data-icon="eyeoff"></i>Left out of the video</span></div>
+              <div id="cmp" hidden>
+                <canvas class="cmp-layer a" id="cmp-a"></canvas>
+                <canvas class="cmp-layer b" id="cmp-b"></canvas>
+                <div class="cmp-line"></div>
+                <span class="cmp-tag a" id="cmp-tag-a"></span>
+                <span class="cmp-tag b" id="cmp-tag-b"></span>
+                <input class="cmp-range" type="range" id="cmp-range" min="0" max="100" value="50" aria-label="Move the before/after divider">
+              </div>
             </div>
             <div class="progress-card" id="progress" hidden>
               <div class="progress-top"><b id="prog-title">Making your timelapse</b><button class="btn btn-ghost btn-danger" id="cancel" type="button">Cancel</button></div>
@@ -170,6 +185,11 @@
             <button class="icon-btn" id="next" type="button" aria-label="Next frame"><i data-icon="next"></i></button>
             <input class="scrub" type="range" id="scrub" min="0" max="0" value="0" aria-label="Frame">
             <span class="readout" id="readout"></span>
+          </div>
+          <div class="cmp-pickers" id="cmp-pickers" hidden>
+            <label>Before <select class="field" id="cmp-sel-a"></select></label>
+            <button class="icon-btn" id="swap" type="button" aria-label="Swap before and after" title="Swap"><i data-icon="swap"></i></button>
+            <label>After <select class="field" id="cmp-sel-b"></select></label>
           </div>
         </div>
 
@@ -232,6 +252,10 @@
           </div>
         </div>
         <div class="side-body" id="tab-details" hidden>
+          <div class="panel-sec">
+            <h3 id="run-view-name">What you are looking at</h3>
+            <div class="explain"><i data-icon="info"></i><div><p id="run-view-text"></p><div class="legend" id="run-view-legend" hidden><div class="bar" id="run-legend-bar"></div><div class="ends"><span id="run-legend-l"></span><span id="run-legend-r"></span></div></div></div></div>
+          </div>
           <div class="panel-sec">
             <h3>This run</h3>
             <dl class="kv" id="run-kv"></dl>

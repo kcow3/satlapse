@@ -15,7 +15,7 @@ from satlapse.cache import SceneCache
 from satlapse.catalog import Catalog
 from satlapse.clouds import screen
 from satlapse.models import RunConfig
-from satlapse.pipeline import WORKERS, check_runnable
+from satlapse.pipeline import WORKERS
 from satlapse.sources import NotAvailable
 
 # Scene cloud cover (percent) under which a pass is likely clear over a small box. Calibrated on a
@@ -109,9 +109,5 @@ def estimate(config: RunConfig, catalog: Catalog, cache: SceneCache) -> dict:
     if min(grid.width, grid.height) < SOFT_PIXELS:
         msgs.append(_msg("warn", f"Small area for {engine.info.resolution_m:g} m pixels: {grid.width} × "
                                  f"{grid.height} px will look soft when enlarged. A bigger box looks sharper."))
-    try:
-        check_runnable(config)
-        result["runnable"] = bool(passes)
-    except NotAvailable as e:
-        msgs.append(_msg("info", str(e)))
+    result["runnable"] = bool(passes)
     return result

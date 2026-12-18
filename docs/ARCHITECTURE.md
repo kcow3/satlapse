@@ -54,7 +54,7 @@ src/satlapse/
   clouds.py               cloud screening, cloud cores, same-day duplicates
   blend.py                monthly / yearly blends (whole observation per pixel), gap fill
   views.py                band views and indices, colour ramps, legends, plain-language text
-  render.py               frame images (upscale, date + credit stamps)
+  render.py               frame images in each view (upscale, date + credit stamps, legend)
   compose.py              export sequence: output size, title card, crossfade blends, hold
   exporters.py            GIF and animated WebP (Pillow); MP4 via optional external FFmpeg
   jobs.py                 job runner: stages, progress events, cancellation, one at a time
@@ -104,7 +104,7 @@ class ImagerySource(Protocol):
 
 - **Cancellation:** the job checks a cancel flag between items and stops within about a second. Downloaded passes stay in the cache.
 - **Memory:** frames are produced one at a time. Blends load one period at a time, at most 16 passes, and gather one band at a time, so memory depends on box size, not run length (the largest box, 25 km of Sentinel-2 with 16 passes: about 0.75 GB at the peak, 2 s per blend).
-- **Re-render** (another view, frames mode or cloud setting) is a new, short job over cached scenes. Nothing is downloaded again.
+- **Re-render** (another view) is a new, short job over cached scenes: dates frames reload their pass, blends re-blend the passes listed in the frame. Nothing is downloaded and frame choices stay. New pictures go to a side folder and replace the old ones only when all are made, so a cancelled or failed re-render changes nothing. If the cache was cleared, it says so and asks to make the run again. Another frames mode or cloud setting is a new run.
 - **Frame review** is just state: `run.json` holds each frame's automatic verdict and reason, plus your include/exclude choice. Changing it re-renders nothing.
 
 ## 5. Export
@@ -150,7 +150,7 @@ All JSON, under `/api`, served on `127.0.0.1` only.
 | `GET /api/jobs/current/events` | Server-Sent Events: a snapshot (stage, counts, percent, new frames) whenever the job changes, ending when it ends; 204 when there is no job |
 | `POST /api/jobs/current/cancel` | cancel |
 | `PATCH /api/runs/{id}/frames` | include/exclude frames |
-| `POST /api/runs/{id}/render` | re-render in another view, mode or cloud setting (job; arrives with views and blends) |
+| `POST /api/runs/{id}/render` | `{view}`: draw a finished run's frames again in another view (job) |
 | `POST /api/runs/{id}/exports` | export job: write GIF/WebP/ZIP (or MP4 with FFmpeg), or prepare the pictures for browser MP4 encoding |
 | `PUT /api/runs/{id}/exports/{name}` | upload a browser-encoded MP4 (checked to be an MP4) |
 | `DELETE /api/runs/{id}/exports/{name}` | delete an export |
@@ -220,4 +220,7 @@ Checked 2026-12-17 (PyPI / npm metadata, wheel contents). Exact versions are pin
 | 2026-12-18 | A pass is one satellite on one day; tiles of the same pass are fused, so boxes on tile edges are complete |
 | 2026-12-18 | When two satellites pass on the same day, only the clearer frame is kept |
 | 2026-12-18 | Preview guesses clear passes from scene cloud cover (8% for balanced, calibrated on a real year) and uses the real cloud check for passes already downloaded |
+| 2026-12-18 | Views: index views shade their colour ramp by the natural brightness, so streets and fields stay readable; the legend is stamped on every frame, so exports explain themselves |
+| 2026-12-18 | Plant health and Built-up show water as neutral dark grey (NDWI > 0.05): their indices would call it "bare" or "plants" |
+| 2026-12-18 | Before/after compare is a swipe between two frames in the browser; it needs no new files |
 | 2026-12-17 | Python 3.14, and uv prefers an installed python.org Python: Windows Smart App Control blocks the unsigned `python.exe` from uv's own Python downloads |

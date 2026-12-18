@@ -63,7 +63,7 @@ VIEWS: dict[str, View] = {
             "plants",
             "Plant health",
             "<b>How green and leafy an area is</b> (NDVI). Darker green means denser, healthier plants; "
-            "pale means bare ground, buildings or dry grass.",
+            "pale means bare ground, buildings or dry grass. Water is dark grey.",
             ("nir", "red"),
             Legend((GREEN[0], GREEN[2], GREEN[4], GREEN[6]), "Bare / dry", "Lush"),
         ),
@@ -79,7 +79,7 @@ VIEWS: dict[str, View] = {
             "builtup",
             "Built-up",
             "<b>Buildings, roads and bare ground</b> (NDBI). Red means built-up or bare, blue means vegetation. "
-            "Good for watching a town grow.",
+            "Good for watching a town grow. Water is dark grey.",
             ("swir16", "nir"),
             Legend(_diverging(BLUE[1::2], RED[1::2]), "Plants", "Built-up"),
         ),

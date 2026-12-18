@@ -10,9 +10,20 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from satlapse.sources.base import Scene
+from satlapse.views import VIEWS, Legend
 
 NO_DATA_RGB = (34, 34, 38)
 NATURAL_MAX = 0.30  # reflectance shown as full brightness
+INFRARED_MAX = {"nir": 0.50, "red": 0.25, "green": 0.25}
+# Index views: (a, b, low, high). The index (a - b) / (a + b) is coloured along the view's legend
+# from low to high; values beyond either end get the end colour.
+INDEX = {
+    "plants": ("nir", "red", 0.0, 0.8),  # NDVI
+    "water": ("green", "nir", -0.6, 0.6),  # NDWI
+    "builtup": ("swir16", "nir", -0.4, 0.4),  # NDBI
+}
+WATER_RGB = (38, 46, 58)  # water in the plant and built-up views, which say nothing about it
+WATER_NDWI = 0.05
 GAMMA = 1.2
 MIN_SHORT_SIDE = 600  # small boxes are enlarged so the stamps stay readable
 MAX_LONG_SIDE = 2000
@@ -35,6 +46,53 @@ def natural(scene: Scene) -> np.ndarray:
     out = stretch(rgb.astype(np.float32) / 10000, 0.0, NATURAL_MAX)
     out[scene.quality == 0] = NO_DATA_RGB
     return out
+
+
+def infrared(scene: Scene) -> np.ndarray:
+    """Near-infrared as red, red as green, green as blue: healthy plants glow red."""
+    out = np.stack([stretch(scene.bands[b].astype(np.float32) / 10000, 0.0, INFRARED_MAX[b])
+                    for b in ("nir", "red", "green")], axis=-1)
+    out[scene.quality == 0] = NO_DATA_RGB
+    return out
+
+
+def index_values(scene: Scene, a: str, b: str) -> np.ndarray:
+    """(a - b) / (a + b), from -1 to 1; 0 where both bands are 0."""
+    va, vb = scene.bands[a].astype(np.float32), scene.bands[b].astype(np.float32)
+    return (va - vb) / np.maximum(va + vb, 1.0)
+
+
+def ramp(stops: tuple[str, ...], t: np.ndarray) -> np.ndarray:
+    """Colours for t in 0..1 along evenly spaced hex stops, as float 0..255 (rows, cols, 3)."""
+    rgb = np.array([[int(h[i:i + 2], 16) for i in (1, 3, 5)] for h in stops], np.float32)
+    x = np.linspace(0, 1, len(stops))
+    return np.stack([np.interp(t, x, rgb[:, c]) for c in range(3)], axis=-1)
+
+
+def index_view(scene: Scene, key: str) -> np.ndarray:
+    """An index coloured along its legend, lightly shaded by brightness so streets and fields
+    stay recognisable."""
+    a, b, low, high = INDEX[key]
+    t = np.clip((index_values(scene, a, b) - low) / (high - low), 0, 1)
+    colour = ramp(VIEWS[key].legend.stops, t)
+    lum = natural(scene).astype(np.float32).mean(axis=-1) / 255
+    shade = np.clip(0.85 + 0.6 * (lum - np.median(lum)), 0.7, 1.15)
+    out = np.clip(colour * shade[..., None], 0, 255).astype(np.uint8)
+    if key != "water":
+        out[index_values(scene, "green", "nir") > WATER_NDWI] = WATER_RGB
+    out[scene.quality == 0] = NO_DATA_RGB
+    return out
+
+
+def view_image(scene: Scene, view: str) -> np.ndarray:
+    """The scene shown in a view, as (rows, cols, 3) uint8."""
+    if view == "natural":
+        return natural(scene)
+    if view == "infrared":
+        return infrared(scene)
+    if view in INDEX:
+        return index_view(scene, view)
+    raise ValueError(f"Unknown view {view!r}")
 
 
 def scale_factor(width: int, height: int) -> int:
@@ -67,15 +125,50 @@ def plain(text: str) -> str:
     return "".join(c for c in text if c.isascii() and not unicodedata.combining(c))
 
 
-def frame_image(rgb: np.ndarray, label: str, credit: str) -> Image.Image:
-    """Enlarged frame with the date bottom-left and the imagery credit bottom-right."""
+def frame_image(rgb: np.ndarray, label: str, credit: str, view: str = "natural") -> Image.Image:
+    """Enlarged frame with the date bottom-left and the imagery credit bottom-right. Views with a
+    colour scale get a small legend top-right, so a shared video still explains its colours."""
     h, w = rgb.shape[:2]
     f = scale_factor(w, h)
     img = Image.fromarray(rgb, "RGB")
     if f > 1:
         img = img.resize((w * f, h * f), Image.Resampling.LANCZOS)
     stamp(img, label, credit)
+    v = VIEWS[view]
+    if v.legend:
+        img = stamp_legend(img, v.name, v.legend)
     return img
+
+
+def stamp_legend(img: Image.Image, name: str, legend: Legend) -> Image.Image:
+    """View name, colour bar and its two ends, on a dark panel in the top-right corner."""
+    w, h = img.size
+    scale = math.sqrt(w * h)
+    font = _font(max(10, round(scale / 52)))
+    margin, pad = max(8, round(scale / 60)), max(6, round(scale / 110))
+    bar_w, bar_h = max(90, round(w / 5)), max(6, round(scale / 110))
+    draw = ImageDraw.Draw(img)
+    name, left, right = plain(name), plain(legend.left), plain(legend.right)
+    nb, lb, rb = (draw.textbbox((0, 0), t, font=font) for t in (name, left, right))
+    text_h = max(b[3] - b[1] for b in (nb, lb, rb))
+    bar_w = max(bar_w, nb[2] - nb[0], lb[2] - lb[0] + rb[2] - rb[0] + pad * 2)
+    box_w, box_h = bar_w + pad * 2, text_h * 2 + bar_h + pad * 4
+    x0, y0 = w - margin - box_w, margin
+
+    overlay = Image.new("RGBA", img.size, (0, 0, 0, 0))
+    od = ImageDraw.Draw(overlay)
+    od.rounded_rectangle((x0, y0, x0 + box_w, y0 + box_h), radius=pad, fill=(10, 12, 16, 190))
+    out = Image.alpha_composite(img.convert("RGBA"), overlay).convert("RGB")
+    draw = ImageDraw.Draw(out)
+    x, y = x0 + pad, y0 + pad
+    draw.text((x - nb[0], y - nb[1]), name, font=font, fill=(235, 238, 244))
+    y += text_h + pad
+    bar = ramp(legend.stops, np.linspace(0, 1, bar_w)[None, :].repeat(bar_h, 0)).astype(np.uint8)
+    out.paste(Image.fromarray(bar, "RGB"), (x, y))
+    y += bar_h + pad
+    draw.text((x - lb[0], y - lb[1]), left, font=font, fill=(200, 208, 220))
+    draw.text((x + bar_w - (rb[2] - rb[0]) - rb[0], y - rb[1]), right, font=font, fill=(200, 208, 220))
+    return out
 
 
 def stamp(img: Image.Image, label: str, credit: str) -> None:
