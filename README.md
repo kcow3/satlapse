@@ -6,9 +6,10 @@ Search for a place or drag a box on the map, pick a time span, and satlapse turn
 satellite passes over that area into a video you can watch, compare and share. It runs
 as a small web app on your own computer, with no account or API key needed.
 
-> **Status: early development.** You can search for a place, frame it with a
-> video-shaped box and save it. Downloading imagery and making videos come in the next
-> milestones; see [the roadmap](#roadmap).
+> **Status: early development.** In the app you can search for a place, frame it with
+> a video-shaped box, save it, and preview how many clear frames a time span will give.
+> The `satlapse run` command already downloads Sentinel-2 imagery and makes the frames.
+> Making the video inside the app comes next; see [the roadmap](#roadmap).
 
 ## What it will do
 
@@ -57,17 +58,47 @@ Your browser opens at <http://127.0.0.1:8000>. Stop the app with `Ctrl+C`.
 
 Press the ☆ star to keep a place under **Places**.
 
+The **Preview** at the bottom of the panel updates as you change settings. It shows how
+many passes the satellite made, about how many clear frames to expect, and the download
+size and time, with a chart of clear and cloudy passes. Passes you have already
+downloaded are judged by the real cloud check, so the numbers become exact.
+
+### From the command line
+
+`satlapse estimate` shows the preview, and `satlapse run` downloads the imagery and
+makes the frames:
+
+```powershell
+uv run satlapse run --place "My street" --start 2025-01-01 --end 2025-12-31
+```
+
+- `--place` takes a place you saved with the star. Without it, use `--lat`, `--lon`
+  and `--width` (km), or leave all three out for the default place.
+- `--months 6,7,8` keeps one season, and `--strict relaxed|balanced|strict` sets the
+  cloud check.
+- Frames go to `data/runs/<date-time>/frames/` as PNGs. Each is stamped with its date
+  and the imagery credit. `run.json` in the run folder says why any frame was left out.
+- Downloads are kept in `data/cache`. Running again, or with other settings, takes
+  seconds and downloads nothing twice.
+- So far, runs support Sentinel-2, "Every clear pass" and Natural colour. Landsat,
+  blends and the other views follow in later milestones.
+
+`uv run satlapse run --help` lists every option.
+
 ## Your data and privacy
 
 - The app listens only on `127.0.0.1`, so other computers cannot reach it.
-- Saved places and, later, downloaded imagery and videos live in the `data` folder
-  next to where you run it. git ignores that folder.
+- Saved places, downloaded imagery (`data/cache`) and runs (`data/runs`) live in the
+  `data` folder next to where you run it. git ignores that folder. Deleting
+  `data/cache` is always safe; it only means downloading again.
 - Only these services are contacted:
   - **OpenFreeMap:** street map tiles.
   - **EOX:** satellite map tiles.
   - **Nominatim / OpenStreetMap:** place search, only when you press Enter, at most
     once per second.
-  - **Imagery catalogues** (later milestones): satellite data for your box.
+  - **Microsoft Planetary Computer**, or **Element84 Earth Search** if that fails:
+    finding and downloading satellite imagery for your box and dates. Only the box
+    is read from each image.
 
 ## Settings
 
@@ -84,10 +115,12 @@ All settings are optional environment variables.
 ## Development
 
 ```powershell
-uv run pytest
+uv run python -m pytest
 ```
 
 - The tests make no network calls.
+- `uv run pytest` works too, unless Windows Smart App Control blocks its unsigned
+  launcher; `python -m pytest` avoids that.
 - The front end is plain JavaScript modules with no build step, in
   `src/satlapse/web/static`.
 - The plan, design and architecture are in [`docs/`](docs/):
@@ -101,8 +134,8 @@ uv run pytest
 |---|---|---|
 | M1 | Design: clickable mockup, architecture, licence review | done |
 | M2 | Skeleton: map, search, video-shaped box, saved places | done |
-| M3 | Sentinel-2 engine: estimate, download, cloud screening, frames | next |
-| M4 | Runs in the app: progress, frame review, player, export | |
+| M3 | Sentinel-2 engine: estimate, download, cloud screening, frames | done |
+| M4 | Runs in the app: progress, frame review, player, export | next |
 | M5 | Landsat, season filter, monthly and yearly blends | |
 | M6 | Views with explanations, before/after compare | |
 | M7 | Share polish and first release | |
