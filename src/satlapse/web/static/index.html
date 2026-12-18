@@ -93,14 +93,16 @@
         </div>
 
         <div class="side-foot">
-          <div class="estimate" aria-live="polite">
-            <div class="est-head"><b>Your area</b><span class="est-status" id="area-zone"></span></div>
+          <div class="estimate" id="estimate" aria-live="polite">
+            <div class="est-head"><b>Preview</b><span class="est-status" id="est-status"></span></div>
             <div class="est-stats">
-              <div><b id="sum-size">–</b><span>km</span></div>
-              <div><b id="sum-px">–</b><span>pixels</span></div>
-              <div><b id="sum-res">–</b><span>per pixel</span></div>
-              <div><b id="sum-shape">–</b><span>shape</span></div>
+              <div><b id="est-passes">–</b><span>passes</span></div>
+              <div><b id="est-frames">–</b><span id="est-frames-l">clear frames</span></div>
+              <div><b id="est-size">–</b><span>download</span></div>
+              <div><b id="est-time">–</b><span>time</span></div>
             </div>
+            <div class="est-chart" id="est-chart" aria-hidden="true"></div>
+            <div class="est-axis" aria-hidden="true"><span id="ax-a"></span><span class="est-legend"><span><i style="background:var(--accent)"></i>clear</span><span><i style="background:var(--line-3)"></i>cloudy</span></span><span id="ax-b"></span></div>
             <ul class="est-warn" id="est-warn"></ul>
           </div>
           <button class="btn btn-primary btn-lg" id="make" disabled><i data-icon="sparkle"></i>Make timelapse</button>

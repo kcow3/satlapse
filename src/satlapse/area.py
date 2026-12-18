@@ -6,7 +6,10 @@ The box is `width_km` wide; its height follows from the aspect ratio
 
 from __future__ import annotations
 
+import hashlib
+import json
 import math
+from dataclasses import dataclass
 from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
@@ -59,3 +62,42 @@ class Area(BaseModel):
     def pixels(self, resolution_m: float) -> tuple[int, int]:
         """Image size (width, height) at a given pixel size in metres."""
         return (round(self.width_km * 1000 / resolution_m), round(self.height_km * 1000 / resolution_m))
+
+    def grid(self, resolution_m: float) -> Grid:
+        """The pixel grid imagery is loaded onto: UTM, north up, snapped to whole metres of the pixel size."""
+        from pyproj import Transformer
+
+        x, y = Transformer.from_crs(4326, self.utm_epsg(), always_xy=True).transform(self.lon, self.lat)
+        width, height = self.pixels(resolution_m)
+        west = round((x - width * resolution_m / 2) / resolution_m) * resolution_m
+        north = round((y + height * resolution_m / 2) / resolution_m) * resolution_m
+        return Grid(epsg=self.utm_epsg(), resolution=float(resolution_m), west=float(west), north=float(north),
+                    width=width, height=height)
+
+
+@dataclass(frozen=True)
+class Grid:
+    """A north-up pixel grid in a UTM zone. Scenes for the same grid line up pixel for pixel."""
+
+    epsg: int
+    resolution: float
+    west: float
+    north: float
+    width: int
+    height: int
+
+    @property
+    def id(self) -> str:
+        """Short stable id, used for the cache folder."""
+        key = json.dumps([self.epsg, self.resolution, round(self.west, 3), round(self.north, 3), self.width, self.height])
+        return hashlib.sha1(key.encode()).hexdigest()[:12]
+
+    @property
+    def shape(self) -> tuple[int, int]:
+        """(rows, columns), as numpy arrays are shaped."""
+        return (self.height, self.width)
+
+    def bounds(self) -> tuple[float, float, float, float]:
+        """(west, south, east, north) in the grid's UTM metres."""
+        return (self.west, self.north - self.height * self.resolution,
+                self.west + self.width * self.resolution, self.north)

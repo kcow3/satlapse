@@ -2,6 +2,7 @@
 
 import { api } from './api.js';
 import { CreatePage } from './create.js';
+import { Estimate } from './estimate.js';
 import { Places } from './places.js';
 import { $, $$, hydrateIcons, esc } from './ui.js';
 
@@ -18,6 +19,7 @@ class App {
     }
     $('#version').textContent = `v${this.config.version}`;
     this.places = new Places(this);
+    this.estimate = new Estimate(this);
     this.create = new CreatePage(this);
     this.create.init();
     await this.places.init();

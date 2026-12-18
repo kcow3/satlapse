@@ -12,13 +12,13 @@ satlapse is licensed under the Apache License 2.0 (see `LICENSE`). It uses the s
 
 Direct dependencies: FastAPI (MIT), Uvicorn (BSD-3-Clause), pydantic (MIT), httpx (BSD-3-Clause). Development only: pytest (MIT). The exact resolved set is in `uv.lock`.
 
-Imagery dependencies, added with satellite support: pystac-client (Apache-2.0), planetary-computer (MIT), odc-stac / odc-geo / odc-loader (Apache-2.0), rasterio (BSD-3-Clause), pyproj (MIT), numpy (BSD-3-Clause), xarray (Apache-2.0), dask (BSD-3-Clause), Pillow (MIT-CMU).
+Imagery: pystac-client and pystac (Apache-2.0), planetary-computer (MIT), odc-stac / odc-geo / odc-loader (Apache-2.0), rasterio (BSD-3-Clause), pyproj (MIT), numpy (BSD-3-Clause, with permissive bundled parts), Pillow (MIT-CMU). These pull in xarray (Apache-2.0), dask (BSD-3-Clause), pandas (BSD-3-Clause), shapely (BSD-3-Clause), requests (Apache-2.0) and other permissively licensed helpers. A licence report of the full resolved environment was checked when each dependency was added.
 
-### Native libraries inside the rasterio wheel
+### Native libraries inside the rasterio and shapely wheels
 
-The rasterio wheel from PyPI bundles GDAL (MIT) and the libraries it needs. Some of them are under weak-copyleft licences:
+The rasterio wheel from PyPI bundles GDAL (MIT) and the libraries it needs, and the shapely wheel bundles GEOS. Some of them are under weak-copyleft licences:
 
-- GEOS (LGPL-2.1)
+- GEOS (LGPL-2.1), in both rasterio and shapely
 - libiconv (LGPL-2.1)
 - SpatiaLite and FreeXL (tri-licensed MPL-1.1 / GPL-2.0+ / LGPL-2.1+)
 

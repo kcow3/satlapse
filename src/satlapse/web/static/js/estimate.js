@@ -1,0 +1,85 @@
+// The preview: what a run would give, asked of the server whenever a setting changes.
+
+import { api } from './api.js';
+import { $, esc, icon, fmtInt } from './ui.js';
+
+const DELAY = 600; // ms after the last change
+
+const fmtSize = (mb) => (mb < 1 ? '<1 MB' : mb < 1000 ? `${Math.round(mb)} MB` : `${(mb / 1000).toFixed(1)} GB`);
+const fmtTime = (s) => (s < 60 ? '<1 min' : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`);
+
+export class Estimate {
+  constructor(app) {
+    this.app = app;
+    this.seq = 0;
+    this.lastKey = '';
+    this.result = null;
+  }
+
+  payload() {
+    const s = this.app.create.state;
+    return { name: s.name.trim(), area: s.area, source: s.source, start: s.start, end: s.end, months: s.months, mode: s.mode, view: s.view, strict: s.strict };
+  }
+
+  /** Call after any change. Repeats of the same settings are ignored. */
+  schedule() {
+    const p = this.payload();
+    const key = JSON.stringify({ ...p, name: '' });
+    if (key === this.lastKey) return;
+    this.lastKey = key;
+    clearTimeout(this.timer);
+    this.seq++;
+    const errors = this.app.create.validateDates();
+    if (errors.length) {
+      this.render(null, errors);
+      return;
+    }
+    this.status('Checking passes…', true);
+    this.timer = setTimeout(() => this.fetch(p), DELAY);
+  }
+
+  async fetch(p) {
+    const n = ++this.seq;
+    try {
+      const r = await api.estimate(p);
+      if (n === this.seq) this.render(r, []);
+    } catch (e) {
+      if (n !== this.seq) return;
+      this.lastKey = ''; // let the next change, or a retry, ask again
+      this.render(null, [e.message]);
+    }
+  }
+
+  status(text, loading = false) {
+    const st = $('#est-status');
+    st.textContent = text;
+    st.classList.toggle('loading', loading);
+  }
+
+  render(r, errors) {
+    this.result = r;
+    const msgs = [...errors.map((text) => ({ kind: 'err', text })), ...(r?.messages || [])];
+    const imagery = this.app.config.features.imagery;
+    if (!imagery && !msgs.some((m) => m.kind === 'err')) {
+      msgs.push({ kind: 'info', text: 'Making the video in the app arrives in the next update. Until then, "satlapse run" makes the frames from the command line.' });
+    }
+    const blocked = msgs.some((m) => m.kind === 'err');
+    this.status(blocked ? 'Needs a change' : r ? (r.cached ? `${fmtInt(r.cached)} of ${fmtInt(r.passes)} already downloaded` : 'Estimate') : '');
+
+    const has = r && !blocked;
+    $('#est-passes').textContent = has ? fmtInt(r.passes) : '–';
+    $('#est-frames').textContent = has ? `~${fmtInt(r.expected)}` : '–';
+    $('#est-frames-l').textContent = r?.unit || 'clear frames';
+    $('#est-size').textContent = has ? fmtSize(r.download_mb) : '–';
+    $('#est-time').textContent = has ? fmtTime(r.seconds) : '–';
+
+    const b = has ? r.buckets : [];
+    const max = Math.max(1, ...b.map((x) => x.clear + x.cloudy));
+    $('#est-chart').innerHTML = b.map((x) => `<i title="${esc(x.label)}: ${x.clear} clear, ${x.cloudy} cloudy"><b style="height:${(x.clear / max) * 100}%"></b><em style="height:${(x.cloudy / max) * 100}%"></em></i>`).join('');
+    $('#ax-a').textContent = b[0]?.label || '';
+    $('#ax-b').textContent = b.length > 1 ? b[b.length - 1].label : '';
+
+    $('#est-warn').innerHTML = msgs.map((m) => `<li class="${m.kind === 'err' ? 'err' : m.kind === 'info' ? 'info' : ''}">${icon(m.kind === 'info' ? 'info' : 'warn', 'sm')}<span>${esc(m.text)}</span></li>`).join('');
+    $('#make').disabled = !imagery || blocked || !r?.runnable;
+  }
+}

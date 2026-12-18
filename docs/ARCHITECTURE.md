@@ -47,8 +47,10 @@ src/satlapse/
     registry.py           available sources by key
     sentinel2.py          Planetary Computer (Earth Search fallback), BOA offset
     landsat.py            Planetary Computer Collection 2 L2, QA_PIXEL → quality classes
+  catalog.py              finds passes through a source; search results reused for an hour; season applied after
   cache.py                per-pass scene cache (atomic writes), lookup by grid
   estimate.py             search-only preview: passes, expected clear frames, size, time, buckets, warnings
+  pipeline.py             a run: find, download (4 workers, retries), check clouds, make frames; progress + cancel
   clouds.py               cloud screening, cloud cores, persistent false flags, duplicates
   composite.py            monthly / yearly blends (whole observation per pixel), gap fill
   views.py                band views and indices, colour ramps, legends, plain-language text
@@ -204,4 +206,7 @@ Checked 2026-12-17 (PyPI / npm metadata, wheel contents). Exact versions are pin
 | 2026-12-17 | Data in `./data` by default, overridable with `SATLAPSE_DATA_DIR` |
 | 2026-12-17 | rasterio/GDAL accepted with its bundled LGPL native libraries, documented in third-party notices |
 | 2026-12-17 | EOX satellite basemap: 2016 layer only (CC BY 4.0) |
+| 2026-12-18 | A pass is one satellite on one day; tiles of the same pass are fused, so boxes on tile edges are complete |
+| 2026-12-18 | When two satellites pass on the same day, only the clearer frame is kept |
+| 2026-12-18 | Preview guesses clear passes from scene cloud cover (8% for balanced, calibrated on a real year) and uses the real cloud check for passes already downloaded |
 | 2026-12-17 | Python 3.14, and uv prefers an installed python.org Python: Windows Smart App Control blocks the unsigned `python.exe` from uv's own Python downloads |

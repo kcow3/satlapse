@@ -21,5 +21,6 @@ export const api = {
   config: () => request('GET', '/api/config'),
   places: () => request('GET', '/api/places'),
   savePlaces: (list) => request('PUT', '/api/places', list),
+  estimate: (run) => request('POST', '/api/estimate', run),
   geocode: (q) => request('GET', `/api/geocode?q=${encodeURIComponent(q)}`),
 };

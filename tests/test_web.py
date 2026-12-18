@@ -79,3 +79,54 @@ def test_geocode_failure_is_502_with_message(client):
 
 def test_geocode_needs_a_query(client):
     assert client.get("/api/geocode").status_code == 400
+
+
+@pytest.fixture
+def imagery_client(tmp_path):
+    from datetime import date as _date
+
+    from fakes import FakeSource, engines_for, make_pass
+
+    from satlapse.catalog import Catalog
+
+    src = FakeSource([make_pass("2026-01-05", cloud=0.5), make_pass("2026-01-10", cloud=30)])
+    app = create_app(Settings(data_dir=tmp_path), catalog=Catalog(engines=engines_for(src)))
+    body = {"area": PLACE["area"], "start": _date(2026, 1, 1).isoformat(), "end": _date(2026, 1, 31).isoformat()}
+    return TestClient(app), body
+
+
+def test_estimate(imagery_client):
+    client, body = imagery_client
+    r = client.post("/api/estimate", json=body)
+    assert r.status_code == 200
+    e = r.json()
+    assert (e["passes"], e["expected"], e["unit"]) == (2, 1, "clear frames")
+    assert e["buckets"] == [{"key": "2026-01", "label": "Jan 2026", "clear": 1, "cloudy": 1}]
+
+
+def test_estimate_rejects_bad_settings_readably(imagery_client):
+    client, body = imagery_client
+    r = client.post("/api/estimate", json={**body, "start": "2015-01-01"})
+    assert r.status_code == 400
+    assert "Sentinel-2 data starts in 2017" in r.json()["detail"]
+
+
+def test_estimate_search_failure_is_502(tmp_path):
+    from satlapse.catalog import Catalog
+    from satlapse.sources import SearchError
+    from satlapse.sources.registry import SENTINEL2
+
+    class Down:
+        info = SENTINEL2
+
+        def search(self, *a):
+            raise SearchError("Could not search for Sentinel-2 imagery.")
+
+    app = create_app(Settings(data_dir=tmp_path), catalog=Catalog(engines=lambda key: Down()))
+    r = TestClient(app).post("/api/estimate", json={"area": PLACE["area"], "start": "2026-01-01", "end": "2026-01-31"})
+    assert r.status_code == 502
+    assert "Could not search" in r.json()["detail"]
+
+
+def test_config_says_what_works(client):
+    assert client.get("/api/config").json()["features"] == {"imagery": False, "estimate": True}

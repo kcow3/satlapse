@@ -52,3 +52,16 @@ def test_latitude_outside_utm_range_is_refused(lat):
 def test_unknown_aspect_is_refused():
     with pytest.raises(ValidationError):
         Area(lat=0, lon=0, width_km=3, aspect="4:3")
+
+
+def test_grid_matches_the_box_and_snaps_to_pixels():
+    a = Area(lat=-25.74, lon=28.2119, width_km=3, aspect="16:9")
+    g = a.grid(10)
+    assert (g.width, g.height) == a.pixels(10) == (300, 169)
+    assert g.shape == (169, 300)
+    assert g.epsg == 32735
+    assert g.west % 10 == 0 and g.north % 10 == 0
+    w, s, e, n = g.bounds()
+    assert (e - w, n - s) == (3000, 1690)
+    assert g.id == a.grid(10).id and len(g.id) == 12
+    assert g.id != a.grid(30).id

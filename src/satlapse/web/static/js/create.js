@@ -2,8 +2,8 @@
 
 import { api } from './api.js';
 import { AreaMap } from './map.js';
-import { ASPECTS, clampWidth, distKm, pixels, utmZone, heightKm } from './area.js';
-import { $, $$, esc, icon, toast, debounce, fmtKm, fmtInt, MONTHS, addDays, seasonLabel } from './ui.js';
+import { ASPECTS, clampWidth, distKm, heightKm } from './area.js';
+import { $, $$, esc, debounce, MONTHS, addDays, seasonLabel } from './ui.js';
 
 const KEY = 'satlapse.create.v1';
 const STRICT_HINTS = {
@@ -58,7 +58,10 @@ export class CreatePage {
     }
   }
 
-  save = debounce(() => localStorage.setItem(KEY, JSON.stringify(this.state)), 200);
+  save = debounce(() => {
+    localStorage.setItem(KEY, JSON.stringify(this.state));
+    this.updateSummary();
+  }, 200);
 
   get source() { return this.sources[this.state.source]; }
 
@@ -76,7 +79,7 @@ export class CreatePage {
       config: this.cfg,
       area: () => this.state.area,
       resolution: () => this.source.resolution_m,
-      onChange: (final) => { this.updateSummary(); if (final) this.afterAreaChange(); },
+      onChange: (final) => { if (final) this.afterAreaChange(); },
     });
     this.map.setBasemap(this.state.basemap);
   }
@@ -184,22 +187,9 @@ export class CreatePage {
       + (moved ? '<span style="color:var(--warn)">You moved the box. Rename it?</span>' : 'drag the box to move it, a corner to resize');
   }
 
+  /** Settings changed: refresh the preview (it ignores repeats). */
   updateSummary() {
-    const a = this.state.area;
-    const res = this.source.resolution_m;
-    const [w, h] = pixels(a, res);
-    $('#sum-size').textContent = `${fmtKm(a.width_km)} × ${fmtKm(heightKm(a))}`;
-    $('#sum-px').textContent = `${fmtInt(w)} × ${fmtInt(h)}`;
-    $('#sum-res').textContent = `${res} m`;
-    $('#sum-shape').textContent = a.aspect;
-    $('#area-zone').textContent = `UTM zone ${utmZone(a)}`;
-    const msgs = [];
-    if (Math.min(w, h) < 150) msgs.push(['warn', `Small area for ${res} m pixels: ${w} × ${h} px will look soft when enlarged. A bigger box looks sharper.`]);
-    const errs = this.validateDates();
-    errs.forEach((e) => msgs.push(['err', e]));
-    if (!this.cfg.features.imagery) msgs.push(['info', 'Making timelapses arrives in the next update. For now you can find and frame places and save them.']);
-    $('#est-warn').innerHTML = msgs.map(([k, t]) => `<li class="${k === 'err' ? 'err' : k === 'info' ? 'info' : ''}">${icon(k === 'info' ? 'info' : 'warn', 'sm')}<span>${esc(t)}</span></li>`).join('');
-    $('#make').disabled = !this.cfg.features.imagery || errs.length > 0;
+    this.app.estimate?.schedule();
   }
 
   validateDates() {

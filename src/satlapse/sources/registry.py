@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import importlib
+import threading
 from dataclasses import dataclass
 from datetime import date
 
-from satlapse.sources.base import SourceInfo
+from satlapse.sources.base import NotAvailable, SourceInfo
 
 ALL_BANDS = frozenset({"blue", "green", "red", "nir", "swir16", "swir22"})
 
@@ -52,3 +54,24 @@ def get_source(key: str) -> SourceInfo:
         return SOURCES[key]
     except KeyError:
         raise ValueError(f"Unknown imagery source {key!r}. Choose one of: {', '.join(SOURCES)}.") from None
+
+
+# Sources that can already search and load imagery, as "module:class". Imported on first use,
+# so starting the app stays quick.
+ENGINES: dict[str, str] = {
+    "sentinel-2": "satlapse.sources.sentinel2:Sentinel2",
+}
+_engines: dict[str, object] = {}
+_engines_lock = threading.Lock()
+
+
+def get_engine(key: str):
+    """The working ImagerySource for a key. Raises NotAvailable for sources that are not ready yet."""
+    info = get_source(key)
+    if key not in ENGINES:
+        raise NotAvailable(f"{info.name} support arrives in a later update. Use Sentinel-2 for now.")
+    with _engines_lock:
+        if key not in _engines:
+            module, cls = ENGINES[key].split(":")
+            _engines[key] = getattr(importlib.import_module(module), cls)()
+        return _engines[key]
