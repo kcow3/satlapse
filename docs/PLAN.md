@@ -1,6 +1,6 @@
 # satlapse — project plan
 
-Status: **approved** 2026-12-17 · All milestones built; first release is 0.1.0. Design: [ARCHITECTURE.md](ARCHITECTURE.md), [UI mockup](design/README.md)
+Written 2026-12-17, before the first line of code. All milestones are built, as version 0.1.0. Design: [ARCHITECTURE.md](ARCHITECTURE.md), [UI mockup](design/README.md)
 
 ## 1. Vision
 
@@ -76,16 +76,16 @@ We don't use Google imagery or tiles (their terms forbid this kind of use), and 
 |---|---|---|---|
 | Setup and running | **uv**: `uv run satlapse` | MIT/Apache | One tool installs the right Python and all dependencies on first run. No venv steps. |
 | Language | Python (version pinned in `.python-version`, managed by uv) | PSF | All the satellite and geodata libraries are in Python. |
-| Imagery | pystac-client, planetary-computer, odc-stac, rasterio (Windows wheels include GDAL), numpy | Apache / MIT / BSD | Proven in the POC. |
+| Imagery | pystac-client, planetary-computer, odc-stac, rasterio (Windows wheels include GDAL), numpy | Apache / MIT / BSD | Proven in an earlier prototype. |
 | Images | Pillow (frames, GIF, animated WebP) | MIT-CMU | |
 | Server | FastAPI + Uvicorn, bound to 127.0.0.1 only; live progress via Server-Sent Events | MIT / BSD | Small and well known. |
 | Front end | **No build step:** plain ES modules, small vendored libraries | | Nobody needs Node to run or edit the page. |
 | Map | **MapLibre GL JS** | BSD-3 | Vector tiles look crisp in dark mode, and the drag/resize box is easy to build. |
 | MP4 | **Browser WebCodecs** + mediabunny muxer, with FFmpeg as an optional server-side fallback if installed | MPL-2.0 | No bundled codec: the browser's own encoder does the work. |
 | Storage | Files under `./data` (cache, runs, `places.json`), overridable with `SATLAPSE_DATA_DIR` | | No database needed. |
-| Tests | pytest with fakes, no network; GitHub Actions on Windows (plus Linux, cheap) | MIT | |
+| Tests | pytest with fakes, no network | MIT | |
 
-## 7. Lessons carried over from the POC
+## 7. Lessons from an earlier prototype
 
 1. The cloud mask (SCL) misses small clouds. Use a separate strict limit on opaque "cloud cores", and give the user frame review as the final say.
 2. Blends must pick **whole observations per pixel** (closest to a long-term blue reference), never average bands across dates.
@@ -98,7 +98,7 @@ We don't use Google imagery or tiles (their terms forbid this kind of use), and 
 
 ## 8. Milestones
 
-Each milestone ends with tests passing, a real run, a browser check (desktop and ~375 px width, clean console), a commit, and a **stop for your review**. The README and packaging are only updated when you ask.
+Each milestone ends with tests passing, a real run, a browser check (desktop and ~375 px width, clean console) and a commit.
 
 | # | Milestone | You can… |
 |---|---|---|
@@ -109,7 +109,7 @@ Each milestone ends with tests passing, a real run, a browser check (desktop and
 | M4 | **Runs in the UI:** progress, cancel, history, frame review, player, MP4/WebP/GIF/ZIP export | make and download your first timelapse |
 | M5 | **Landsat, season filter, monthly/yearly blends** | watch your city since 1984 |
 | M6 | **Views with explanations, before/after compare** | explore and compare |
-| M7 | **Share polish and release:** title card, crossfade, speed; README, third-party notices; first GitHub push (signed in as kcow3) | share it |
+| M7 | **Share polish and release:** title card, crossfade, speed; README, third-party notices | share it |
 
 ## 9. Risks and open items
 
@@ -118,9 +118,3 @@ Each milestone ends with tests passing, a real run, a browser check (desktop and
 - **Free services can change** (OpenFreeMap, Nominatim, Planetary Computer). Endpoints are configurable, and Sentinel-2 has a fallback provider.
 - **Browser MP4 encoding** needs WebCodecs (current Edge and Chrome on Windows). The fallbacks are WebP/GIF and optional external FFmpeg.
 - **Long Landsat runs** (hundreds of scenes) take minutes. The preview estimate and the cache make this predictable.
-
-## 10. Repository and process
-
-- Repo `satlapse` under GitHub account **kcow3**. Licence **Apache-2.0**.
-- Commits per milestone as `kcow3 <27766536+kcow3@users.noreply.github.com>` (repo-local config).
-- Before any GitHub action (creating the repo, pushing), the user signs in to the GitHub CLI with the kcow3 account.

@@ -16,7 +16,7 @@ data/
 .env
 .env.*
 !.env.example
-.claude/settings.local.json
+.claude/
 
 # OS / editors
 Thumbs.db

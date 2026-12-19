@@ -1,8 +1,8 @@
-# satlapse design (phase 2)
+# satlapse design
 
 ## Clickable mockup
 
-`mockup/` is a clickable prototype of the whole app. The map, place search (Nominatim) and area box are live. Satellite frames are generated stand-ins (a made-up town, lake and building site) rendered at the real pixel size of each satellite, so the layout, the flow and the effect of 10 m vs 30 m pixels can be judged before any real code exists.
+`mockup/` is the clickable prototype the app was built from, kept as it was. The app has moved on since, so details differ. The map, place search (Nominatim) and area box are live. Satellite frames are generated stand-ins (a made-up town, lake and building site) rendered at the real pixel size of each satellite, so the layout, the flow and the effect of 10 m vs 30 m pixels can be judged before any real code exists.
 
 Open it from the repo root. ES modules need a web server, not `file://`:
 
@@ -10,7 +10,7 @@ Open it from the repo root. ES modules need a web server, not `file://`:
 python -m http.server 5173 --bind 127.0.0.1 --directory docs/design/mockup
 ```
 
-Then browse to <http://127.0.0.1:5173>. The mockup loads MapLibre from unpkg and map tiles from OpenFreeMap and EOX, so it needs internet. The real app will vendor its libraries.
+Then browse to <http://127.0.0.1:5173>. The mockup loads MapLibre from unpkg and map tiles from OpenFreeMap and EOX, so it needs internet. The real app bundles its libraries.
 
 ## Screens
 

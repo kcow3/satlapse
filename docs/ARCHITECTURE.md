@@ -201,7 +201,7 @@ Checked 2026-12-17 (PyPI / npm metadata, wheel contents). Exact versions are pin
 
 - **Unit tests:** area/grid maths, source parsing with recorded STAC fixtures, scaling and quality mapping, clouds, blends, views, compose (frame counts and durations), exporters, run state, places, geocode (fake opener), API (TestClient with a fake job runner).
 - **No network in tests.** A real-ffmpeg test is skipped when FFmpeg is absent.
-- **CI:** GitHub Actions running `uv run pytest` on `windows-latest` and `ubuntu-latest`.
+- There is no automated CI yet: run `uv run python -m pytest` before you commit.
 - **Each milestone also needs:** a real run on cached data, and a browser check at desktop and phone width with a clean console.
 
 ## 11. Decisions log
