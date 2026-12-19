@@ -25,6 +25,7 @@ class RunConfig(BaseModel):
     mode: Mode = "dates"
     view: str = "natural"
     strict: Strictness = "balanced"
+    steady: bool = True  # even out brightness and colour between frames (see light.py)
 
     @field_validator("name")
     @classmethod
@@ -82,7 +83,7 @@ class ExportConfig(BaseModel):
     format: Literal["mp4", "webp", "gif", "zip"] = "mp4"
     size: Literal["1080", "720", "orig"] = "1080"
     fps: int = Field(default=4, ge=1, le=12)
-    crossfade: bool = False
+    crossfade: bool = True
     hold: bool = True  # pause on the last frame
     title_card: bool = False
     title: str = Field(default="", max_length=80)

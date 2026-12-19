@@ -116,7 +116,7 @@ def test_scale_factor(w, h, f):
 @pytest.mark.parametrize("shape", [(169, 300), (300, 169), (56, 100)])
 def test_frames_are_enlarged_and_stamped(shape):
     rgb = np.full((*shape, 3), 90, np.uint8)
-    img = frame_image(rgb, "2026-11-13", "Contains modified Copernicus Sentinel data 2026")
+    img, _ = frame_image(rgb, "2026-11-13", "Contains modified Copernicus Sentinel data 2026")
     assert img.width == shape[1] * scale_factor(shape[1], shape[0])
     px = np.asarray(img)
     assert (px == 255).any() and (px == 0).any()  # white text with a black outline
@@ -162,7 +162,7 @@ def test_pipeline_makes_frames_with_verdicts(world):
     img = Image.open(folder / frames["20260105-S2A"]["image"])
     assert img.size == (1200, 676)
     assert (folder / frames["20260105-S2A"]["thumb"]).exists()
-    assert {p.stage for p in seen} == {"find", "download", "frames"}
+    assert {p.stage for p in seen} == {"find", "download", "check", "frames"}
     assert {p.run_id for p in seen if p.stage == "frames"} == {data["id"]}
     assert [p.frame["id"] for p in seen if p.frame] == [f["id"] for f in data["frames"]]
     assert {f["why"] for f in data["frames"]} == {"clear", "cloud", "core", "gaps", "same-day"}

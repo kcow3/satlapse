@@ -115,9 +115,19 @@ When it is done:
   | GIF | Works everywhere, but large | satlapse |
   | ZIP | The frames as PNGs, with a note of the imagery credits | satlapse |
 
-  Pick the size (Full HD, HD or the original pixels), the speed, smooth transitions,
-  a pause on the last frame and an optional title card. Every frame keeps its date and
-  the imagery credit, as the data licences require.
+  Pick the size (Full HD, HD or the original pixels), the speed, a pause on the last
+  frame and an optional title card. Every frame keeps its date and the imagery credit,
+  as the data licences require.
+
+  Two switches keep the video smooth, and both start on:
+  - **Smooth transitions** fade each frame into the next. They make GIFs about three
+    times larger, so turn them off for a small GIF.
+  - **Steady light** evens out the brightness and colour that haze, sun height and
+    different satellites change from frame to frame. Each frame gets one brightness and
+    contrast change per colour, matched to the frames around it, so real changes on the
+    ground stay. Turn it off to see the pictures as the satellite took them. Timelapses made
+    before this was added start with it off; switching it on redraws them, without a new
+    download.
 
   When the file is made, a **Download** button appears above the export button and stays
   there. Earlier exports are listed under **Your files**.

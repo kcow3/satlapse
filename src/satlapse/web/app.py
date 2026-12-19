@@ -15,7 +15,7 @@ from fastapi import FastAPI, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, field_validator
+from pydantic import BaseModel, field_validator, model_validator
 
 from satlapse import __version__
 from satlapse.area import MAX_LAT, MAX_SIDE_KM, MIN_LAT, MIN_SIDE_KM
@@ -50,15 +50,24 @@ class FrameChoice(BaseModel):
     include: dict[str, bool]
 
 
-class ViewChoice(BaseModel):
-    view: str
+class LookChoice(BaseModel):
+    """How a finished run should look: another view, or steady light on or off."""
+
+    view: str | None = None
+    steady: bool | None = None
 
     @field_validator("view")
     @classmethod
-    def _known(cls, v: str) -> str:
-        if v not in VIEWS:
+    def _known(cls, v: str | None) -> str | None:
+        if v is not None and v not in VIEWS:
             raise ValueError(f"Unknown view {v!r}. Choose one of: {', '.join(VIEWS)}.")
         return v
+
+    @model_validator(mode="after")
+    def _something(self) -> LookChoice:
+        if self.view is None and self.steady is None:
+            raise ValueError("Choose a view, or steady light on or off.")
+        return self
 
 
 def _refusal(request: Request) -> str | None:
@@ -259,18 +268,20 @@ def create_app(settings: Settings | None = None, geocoder: Geocoder | None = Non
     # ------------------------------------------------------------ exports
 
     @app.post("/api/runs/{run_id}/render", status_code=202)
-    def start_render(run_id: str, choice: ViewChoice):
-        """Show a finished run in another view: a short job over the cached imagery."""
+    def start_render(run_id: str, choice: LookChoice):
+        """Draw a finished run again in another view, or with steady light on or off: a short job
+        over the cached imagery."""
         from satlapse.jobs import render_work
 
         run = load_run(run_id)
         if run is None:
             return _error("This run no longer exists.", 404)
         if run.get("status") != "done":
-            return _error("Only a finished timelapse can be shown in another view.", 409)
+            return _error("Only a finished timelapse can be drawn again.", 409)
+        what = VIEWS[choice.view].name if choice.view else f"steady light {'on' if choice.steady else 'off'}"
         try:
-            job = jobs.start("render", f"{run['title']} ({VIEWS[choice.view].name})",
-                             render_work(pipeline(), run_id, choice.view), run_id=run_id)
+            job = jobs.start("render", f"{run['title']} ({what})",
+                             render_work(pipeline(), run_id, choice.view, choice.steady), run_id=run_id)
         except Busy:
             return _error(BUSY, 409)
         return job.snapshot()

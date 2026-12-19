@@ -67,7 +67,7 @@
           </div>
 
           <div class="sec">
-            <h2><span class="step">4</span>Frames <button class="help" type="button" aria-expanded="false" aria-label="Which frames should I pick?" data-help="A frame is one picture in the video.&#10;Every clear pass: one frame for each cloud-free day. Shows the most, but light and colours can flicker.&#10;One per month or year: the clearest images are combined into one clean frame. Smoother, and best for long time spans.">?</button></h2>
+            <h2><span class="step">4</span>Frames <button class="help" type="button" aria-expanded="false" aria-label="Which frames should I pick?" data-help="A frame is one picture in the video.&#10;Every clear pass: one frame for each cloud-free day. Shows the most.&#10;One per month or year: the clearest images are combined into one clean frame. Smoother, and best for long time spans.">?</button></h2>
             <div class="choices" id="modes" role="radiogroup" aria-label="Frames"></div>
           </div>
 
@@ -232,12 +232,13 @@
             <p class="hint" id="fmt-note" hidden></p>
           </div>
           <div class="panel-sec">
-            <h3>Pace</h3>
+            <h3>Playback</h3>
             <label class="field-label" data-tip="Slower gives people time to read the dates">
               <span class="readout-line">Speed <b id="fps-out"></b></span>
               <input type="range" id="fps" min="1" max="12" value="4">
             </label>
-            <label class="switch" data-tip="Fade each frame into the next">Smooth transitions <input type="checkbox" id="xfade"></label>
+            <label class="switch" data-tip="Fade each frame into the next, instead of jumping">Smooth transitions <input type="checkbox" id="xfade" checked></label>
+            <label class="switch" data-tip="Evens out brightness and colour from frame to frame, so the video does not flicker">Steady light <input type="checkbox" id="steady"></label>
             <label class="switch" data-tip="Hold the last frame for a second before it starts again">Pause on the last frame <input type="checkbox" id="hold" checked></label>
           </div>
           <div class="panel-sec">

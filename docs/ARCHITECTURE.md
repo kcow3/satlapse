@@ -103,13 +103,14 @@ class ImagerySource(Protocol):
 | 4. Make frames | Dates mode: one frame per pass. Blends: per pixel, the whole observation (all bands of one pass) whose blue is closest to the clear passes' median; where no pass was clear, the same pick among every pass that saw it, marked as cloud. Render each frame in the chosen view, plus a thumbnail | n / total |
 
 - **Cancellation:** the job checks a cancel flag between items and stops within about a second. Downloaded passes stay in the cache.
+- **Steady light** (`light.py`): haze, sun height and satellite differences change the whole picture from frame to frame. During the cloud check each frame leaves a small copy (160 px) of what its view shows: three colour bands, or the index itself in an index view, because changing the two bands of a ratio one by one bends it. Each copy is then fitted with a robust line (one gain, one offset per layer) to the per-pixel median of up to 3 clear frames on each side, at most 120 days away (any distance for yearly blends), in two rounds. The frames are drawn with those numbers. Only whole-picture changes are possible, so a local change such as a new building or a flood keeps its difference from the rest. A frame with too little in common with its neighbours stays as it is.
 - **Memory:** frames are produced one at a time. Blends load one period at a time, at most 16 passes, and gather one band at a time, so memory depends on box size, not run length (the largest box, 25 km of Sentinel-2 with 16 passes: about 0.75 GB at the peak, 2 s per blend).
-- **Re-render** (another view) is a new, short job over cached scenes: dates frames reload their pass, blends re-blend the passes listed in the frame. Nothing is downloaded and frame choices stay. New pictures go to a side folder and replace the old ones only when all are made, so a cancelled or failed re-render changes nothing. If the cache was cleared, it says so and asks to make the run again. Another frames mode or cloud setting is a new run.
+- **Re-render** (another view, or steady light on or off) is a new, short job over cached scenes: dates frames reload their pass, blends re-blend the passes listed in the frame. Nothing is downloaded and frame choices stay. New pictures go to a side folder and replace the old ones only when all are made, so a cancelled or failed re-render changes nothing. If the cache was cleared, it says so and asks to make the run again. Another frames mode or cloud setting is a new run.
 - **Frame review** is just state: `run.json` holds each frame's automatic verdict and reason, plus your include/exclude choice. Changing it re-renders nothing.
 
 ## 5. Export
 
-One composition step in Python (`compose.py`) builds the exact image sequence for the chosen output size, title card, crossfade and hold. Each image gets a duration, so held frames are not repeated. Then:
+One composition step in Python (`compose.py`) builds the exact image sequence for the chosen output size, title card, crossfade and hold. Each image gets a duration, so held frames are not repeated. A crossfade runs from one frame to the next without a rest (600 ms at most), one step per video frame. So that two dates never show through each other, every frame is saved with a strip of its date corner: the corner without the date, and the date alone. The fade mixes the first and puts the nearer frame's date on top. The player in the Studio does the same. Then:
 
 - **GIF / animated WebP:** Pillow writes the file on the server, into the run's `exports/` folder.
 - **MP4:** the server writes the composed images as JPEGs to `exports/.mp4/`. The browser fetches them and encodes H.264 with **WebCodecs** (the browser's own encoder: no codec ships with satlapse) at a constant 30 frames per second, which every player and sharing app accepts. It muxes the MP4 with **mediabunny** (MPL-2.0, vendored unmodified) and uploads the result to `exports/`.
@@ -129,6 +130,7 @@ data/
   runs/<YYYYMMDD-HHMMSS>/run.json            config snapshot, passes, frames (verdict, reason, included), stats
   runs/<id>/frames/<label>.png               full-size frames for the current view
   runs/<id>/thumbs/<label>.webp              filmstrip thumbnails
+  runs/<id>/stamps/<label>.png               the date corner of each frame, for fades
   runs/<id>/exports/…                        GIF, WebP, MP4, ZIP (and .mp4/, pictures waiting for the browser's encoder)
   places.json                                saved places
 ```
@@ -150,7 +152,7 @@ All JSON, under `/api`, served on `127.0.0.1` only. There is no login, so reques
 | `GET /api/jobs/current/events` | Server-Sent Events: a snapshot (stage, counts, percent, new frames) whenever the job changes, ending when it ends; 204 when there is no job |
 | `POST /api/jobs/current/cancel` | cancel |
 | `PATCH /api/runs/{id}/frames` | include/exclude frames |
-| `POST /api/runs/{id}/render` | `{view}`: draw a finished run's frames again in another view (job) |
+| `POST /api/runs/{id}/render` | `{view}` or `{steady}`: draw a finished run's frames again in another view, or with steady light on or off (job) |
 | `POST /api/runs/{id}/exports` | export job: write GIF/WebP/ZIP (or MP4 with FFmpeg), or prepare the pictures for browser MP4 encoding |
 | `PUT /api/runs/{id}/exports/{name}` | upload a browser-encoded MP4 (checked to be an MP4) |
 | `DELETE /api/runs/{id}/exports/{name}` | delete an export |
@@ -220,6 +222,8 @@ Checked 2026-12-17 (PyPI / npm metadata, wheel contents). Exact versions are pin
 | 2026-12-18 | Closing the app cancels a running job; runs left "running" in run.json show as cancelled |
 | 2026-12-18 | A pass is one satellite on one day; tiles of the same pass are fused, so boxes on tile edges are complete |
 | 2026-12-18 | When two satellites pass on the same day, only the clearer frame is kept |
+| 2026-12-19 | Steady light changes whole pictures only (gain and offset). Evening out parts of a picture removed slightly more flicker, but could hide a real local change |
+| 2026-12-19 | No image alignment: measured shifts between passes are mostly under 0.2 pixels |
 | 2026-12-18 | Preview guesses clear passes from scene cloud cover (8% for balanced, calibrated on a real year) and uses the real cloud check for passes already downloaded |
 | 2026-12-18 | Views: index views shade their colour ramp by the natural brightness, so streets and fields stay readable; the legend is stamped on every frame, so exports explain themselves |
 | 2026-12-18 | Plant health and Built-up show water as neutral dark grey (NDWI > 0.05): their indices would call it "bare" or "plants" |

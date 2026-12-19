@@ -3,6 +3,7 @@
 import subprocess
 import zipfile
 
+import numpy as np
 import pytest
 from fakes import make_run
 from PIL import Image
@@ -11,7 +12,7 @@ from satlapse import exporters
 from satlapse.compose import ExportError, export_name, length_seconds, output_size, pictures, plan
 from satlapse.models import ExportConfig
 from satlapse.pipeline import Cancelled
-from satlapse.render import plain, system_font, title_card
+from satlapse.render import frame_image, plain, system_font, title_card
 from satlapse.settings import find_ffmpeg
 
 CREDIT = "Contains modified Copernicus Sentinel data 2026"
@@ -27,25 +28,37 @@ def test_output_size(aspect, size, expected):
 
 
 def test_plan_timing():
-    shots = plan(3, ExportConfig(fps=4))
+    cut = {"crossfade": False}
+    shots = plan(3, ExportConfig(fps=4, **cut))
     assert [(s.kind, s.index, s.ms) for s in shots] == [("frame", 0, 250), ("frame", 1, 250), ("frame", 2, 1250)]
     assert length_seconds(shots) == 1.75
-    assert plan(3, ExportConfig(fps=4, hold=False))[-1].ms == 250
+    assert plan(3, ExportConfig(fps=4, hold=False, **cut))[-1].ms == 250
 
     titled = plan(2, ExportConfig(fps=2, title_card=True, title="x"))
     assert titled[0].kind == "title" and titled[0].ms == 1500
 
 
 def test_crossfade_keeps_the_same_length():
-    plain_ = plan(5, ExportConfig(fps=2))
+    plain_ = plan(5, ExportConfig(fps=2, crossfade=False))
     faded = plan(5, ExportConfig(fps=2, crossfade=True), fade_step_ms=60)
     assert length_seconds(faded) == length_seconds(plain_)
     mp4 = plan(59, ExportConfig(fps=4, crossfade=True, title_card=True), fade_step_ms=33)
     assert sum(s.ms for s in mp4) == 1500 + 59 * 250 + 1000
     blends = [s for s in faded if s.kind == "blend"]
-    assert len(blends) == 4 * 4  # 275 ms of fade in 60 ms steps, between each of the 4 pairs
+    assert len(blends) == 4 * 7  # 500 ms in 8 steps of about 60 ms, the first being the frame itself
+    assert [s.alpha for s in blends[:7]] == [k / 8 for k in range(1, 8)]  # even steps, so no stop and start
+    slow = plan(2, ExportConfig(fps=1, crossfade=True), fade_step_ms=60)
+    assert slow[0].ms == 400 + 60  # a slow video rests on each frame, then fades for 600 ms
     assert all(0 < s.alpha < 1 for s in blends)
     assert faded[-1].kind == "frame"  # no fade after the last frame
+
+
+@pytest.mark.parametrize("fps", range(1, 13))
+def test_fades_fit_in_the_video_frames(fps):
+    """MP4 has 30 frames a second and every picture needs one, or the pause at the end gets shorter."""
+    shots = plan(40, ExportConfig(fps=fps))
+    assert len(shots[:-1]) * 1000 / 30 <= sum(s.ms for s in shots[:-1]) + 40  # within a video frame or so
+    assert all(s.ms > 0 for s in shots)
 
 
 def test_no_frames_is_a_readable_error():
@@ -66,11 +79,41 @@ def test_pictures_are_made_at_the_export_size(tmp_path):
         Image.new("RGB", (120, 68), colour).save(paths[-1])
     cfg = ExportConfig(fps=1, crossfade=True, title_card=True, title="Dam")
     shots = plan(2, cfg, fade_step_ms=60)
-    out = list(pictures(paths, shots, (64, 36), cfg, CREDIT))
+    out = list(pictures([(p, None) for p in paths], shots, (64, 36), cfg, CREDIT))
     assert len(out) == len(shots)
     assert all(img.size == (64, 36) for img, _ in out)
     mid = out[1 + 1 + len([s for s in shots if s.kind == "blend"]) // 2][0].getpixel((32, 18))
     assert mid[0] > 20 and mid[2] > 20  # halfway through the fade: both colours
+
+
+def test_dates_do_not_show_through_each_other(tmp_path):
+    files = []
+    for day, grey in [("2026-01-05", 60), ("2026-11-28", 140)]:
+        img, strip = frame_image(np.full((169, 300, 3), grey, np.uint8), day, CREDIT)
+        files.append((tmp_path / f"{day}.png", tmp_path / f"{day}.stamp.png"))
+        img.save(files[-1][0])
+        strip.save(files[-1][1])
+    cfg = ExportConfig(fps=1)
+    shots = plan(2, cfg, fade_step_ms=100)
+    size = (960, 540)
+    out = [np.asarray(img).astype(int) for img, _ in pictures(files, shots, size, cfg, CREDIT)]
+    corner = (slice(440, 540), slice(0, 330))
+
+    def date_of(img, ground):  # where the date's white letters are
+        return img[corner].min(axis=-1) > ground + 60
+
+    first, last = date_of(out[0], 60), date_of(out[-1], 140)
+    assert (first != last).sum() > 100  # the two dates differ
+    for img, shot in zip(out, shots, strict=True):
+        if shot.kind != "blend":
+            continue
+        ground = 60 + 80 * shot.alpha
+        assert abs(img[100, 480, 0] - ground) <= 1  # the picture fades
+        shown, other = (first, last) if shot.alpha < 0.5 else (last, first)
+        letters = img[corner].min(axis=-1)
+        assert np.median(letters[shown]) > 200
+        assert np.median(letters[other & ~shown]) < ground + 60  # no ghost of the other date
+    assert np.abs(out[1][corner] - out[0][corner]).mean() < 80 / 6 + 3  # and the first step does not jump
 
 
 def test_title_card_text():
@@ -147,7 +190,7 @@ def test_export_job_for_a_real_run(tmp_path):
 
     store, run = make_run(tmp_path)
     jobs = JobRunner()
-    for cfg in [ExportConfig(format="webp", size="720"), ExportConfig(format="zip"), ExportConfig(format="mp4")]:
+    for cfg in [ExportConfig(format="webp", size="720"), ExportConfig(format="zip"), ExportConfig(format="mp4", crossfade=False)]:
         job = jobs.start("export", "x", export_work(store, run["id"], cfg), run_id=run["id"])
         jobs.wait(60)
         assert job.status == "done", job.error

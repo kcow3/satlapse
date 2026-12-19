@@ -38,8 +38,8 @@ export class Jobs {
     return j;
   }
 
-  async startRender(runId, view) {
-    const j = await api.startRender(runId, view);
+  async startRender(runId, look) {
+    const j = await api.startRender(runId, look);
     this.job = { ...j, frames: [] };
     this.follow();
     return j;

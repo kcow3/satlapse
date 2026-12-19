@@ -1,4 +1,4 @@
-"""Run folders: <data>/runs/<id>/ with run.json, frames/ and thumbs/.
+"""Run folders: <data>/runs/<id>/ with run.json, frames/, thumbs/ and stamps/ (dates, for fades).
 
 Ids are the start time (YYYYMMDD-HHMMSS). Only folders whose names match that pattern are
 ever pruned, so nothing else in the data folder can be deleted by accident.
@@ -18,6 +18,7 @@ from satlapse.files import replace
 RUN_ID = re.compile(r"^\d{8}-\d{6}$")
 EXPORT_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,100}\.(mp4|webp|gif|zip)$")
 KEEP_RUNS = 20
+FOLDERS = ("frames", "thumbs", "stamps")
 
 
 class RunStore:
@@ -36,8 +37,8 @@ class RunStore:
         while (run_id := when.strftime("%Y%m%d-%H%M%S")) <= newest or (self.root / run_id).exists():
             when += timedelta(seconds=1)
         path = self.root / run_id
-        (path / "frames").mkdir(parents=True)
-        (path / "thumbs").mkdir()
+        for name in FOLDERS:
+            (path / name).mkdir(parents=True)
         return run_id, path
 
     def ids(self) -> list[str]:

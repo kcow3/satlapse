@@ -3,11 +3,12 @@
 import { api } from './api.js';
 import { $, $$, esc, icon, toast, clamp, fmtInt, debounce, seasonLabel } from './ui.js';
 
-const STAGES = [['find', 'Finding satellite passes'], ['download', 'Downloading imagery'], ['frames', 'Checking clouds and making frames']];
-const EXPORT_KEY = 'satlapse.export.v1';
+const STAGES = [['find', 'Finding satellite passes'], ['download', 'Downloading imagery'], ['check', 'Checking clouds'], ['frames', 'Making frames']];
+const EXPORT_KEY = 'satlapse.export.v2';
+const OLD_EXPORT_KEY = 'satlapse.export.v1'; // from before smooth transitions were on by default
 const TITLE_MS = 1500;
 const HOLD_MS = 1000;
-const FADE_SHARE = 0.55;
+const FADE_MS = 600; // longest fade, as in compose.py
 // Keep in step with render.scale_factor: frames are enlarged so their short side is at least 600 px.
 const MIN_SHORT_SIDE = 600;
 const MAX_LONG_SIDE = 2000;
@@ -75,7 +76,7 @@ export class Studio {
       try { await this.app.jobs.cancel(); } catch (e) { toast(e.message, { kind: 'error' }); }
     };
     $('#edit-run').onclick = () => this.run && this.app.editRun(this.run.config);
-    $('#run-view').onchange = (e) => this.changeView(e.target.value);
+    $('#run-view').onchange = (e) => this.changeLook({ view: e.target.value });
     $$('#mode-seg button').forEach((b) => { b.onclick = () => this.setMode(b.dataset.v); });
     $('#cmp-range').oninput = () => this._split();
     $('#cmp-sel-a').onchange = $('#cmp-sel-b').onchange = () => this.drawCompare();
@@ -90,6 +91,7 @@ export class Studio {
     $('#size').onchange = (e) => { this.settings.size = e.target.value; this._settingsChanged(); };
     $('#fps').oninput = (e) => { this.settings.fps = +e.target.value; this._settingsChanged(); };
     $('#xfade').onchange = (e) => { this.settings.crossfade = e.target.checked; this._settingsChanged(); };
+    $('#steady').onchange = (e) => this.changeLook({ steady: e.target.checked });
     $('#hold').onchange = (e) => { this.settings.hold = e.target.checked; this._settingsChanged(); };
     $('#title-on').onchange = (e) => {
       $('#title-fields').hidden = !e.target.checked;
@@ -109,8 +111,12 @@ export class Studio {
   }
 
   _loadSettings() {
-    const d = { format: 'mp4', size: '1080', fps: 4, crossfade: false, hold: true };
-    try { return { ...d, ...JSON.parse(localStorage.getItem(EXPORT_KEY) || '{}') }; } catch { return d; }
+    const d = { format: 'mp4', size: '1080', fps: 4, crossfade: true, hold: true };
+    try {
+      const saved = localStorage.getItem(EXPORT_KEY);
+      if (saved) return { ...d, ...JSON.parse(saved) };
+      return { ...d, ...JSON.parse(localStorage.getItem(OLD_EXPORT_KEY) || '{}'), crossfade: true };
+    } catch { return d; }
   }
 
   _settingsChanged() {
@@ -132,8 +138,9 @@ export class Studio {
       note = this.app.config.features.ffmpeg
         ? 'This browser cannot make MP4 videos, so satlapse will use FFmpeg on your computer instead.'
         : 'This browser cannot make MP4 videos. Use a current Edge or Chrome, or pick WebP.';
-    } else if (s.format === 'gif' && s.size !== '720') {
-      note = 'GIFs get very large. HD is usually enough.';
+    } else if (s.format === 'gif' && (s.size !== '720' || s.crossfade)) {
+      const tips = [s.size !== '720' && 'use HD', s.crossfade && 'turn off smooth transitions'].filter(Boolean);
+      note = `GIFs get very large. To make it smaller, ${tips.join(' and ')}, or pick WebP.`;
     }
     $('#fmt-note').textContent = note;
     $('#fmt-note').hidden = !note;
@@ -261,6 +268,12 @@ export class Studio {
     sel.disabled = this.live || run.status !== 'done' || busy;
     $('#view-pick').dataset.tip = this.live ? 'Choose another view once the timelapse is made'
       : busy ? 'Wait for the current job to finish' : 'See plants, water or buildings more clearly. Nothing is downloaded again';
+    const steady = $('#steady');
+    steady.checked = !!run.config.steady;
+    steady.disabled = sel.disabled;
+    steady.closest('.switch').dataset.tip = this.live ? 'You can change this once the timelapse is made'
+      : busy ? 'Wait for the current job to finish'
+        : 'Evens out brightness and colour from frame to frame, so the video does not flicker. Turn it off to see the pictures as the satellite took them';
     const v = views.find((x) => x.key === run.config.view) || views[0];
     $('#run-view-name').textContent = `What you are looking at: ${v.name}`;
     $('#run-view-text').innerHTML = v.explain; // trusted text from the app's own config
@@ -272,16 +285,17 @@ export class Studio {
     }
   }
 
-  async changeView(view) {
+  /** Draw the frames again in another `view`, or with `steady` light on or off. */
+  async changeLook(look) {
     const run = this.run;
-    if (!run || view === run.config.view) return;
+    if (!run) return;
     this.stop();
     await this.flushChoices(); // the run is read again afterwards, so save ticks made just now
     try {
-      await this.app.jobs.startRender(run.id, view);
+      await this.app.jobs.startRender(run.id, look);
     } catch (e) {
       toast(e.message, { kind: 'error' });
-      $('#run-view').value = run.config.view;
+      if (this.run === run) this._syncView();
     }
   }
 
@@ -289,13 +303,14 @@ export class Studio {
     const name = this.app.config.views.find((v) => v.key === j.result?.view)?.name;
     const here = this.run?.id === j.run_id;
     if (j.status === 'running') {
-      if (here) { this.renderProgress(j); $('#run-view').disabled = true; }
+      if (here) { this.renderProgress(j); $('#run-view').disabled = $('#steady').disabled = true; }
       return;
     }
     this.app.history?.refresh();
     this.app.estimate?.updateMake();
     if (j.status === 'done') {
-      toast(`Showing as ${name}. Exports from now on use this view.`);
+      toast(j.result.changed === 'view' ? `Showing as ${name}. Exports from now on use this view.`
+        : j.result.steady ? 'Light evened out. Exports from now on use it.' : 'Showing the pictures as the satellite took them.');
       if (here) this._reopen(j.run_id);
     } else {
       toast(j.status === 'cancelled' ? 'Cancelled. The frames are as they were.' : (j.error || 'The frames could not be redrawn.'),
@@ -428,10 +443,11 @@ export class Studio {
     $('#controls').hidden = !this.frames.length || this.mode === 'compare';
     if (card.hidden) return;
     if (j.kind === 'render') {
-      const name = j.title.match(/\(([^)]+)\)$/)?.[1] || 'another view'; // the job's title ends with the view's name
-      $('#stages').innerHTML = `<li class="active"><span class="s-ico"></span><span>Redrawing frames from the downloaded imagery</span><span>${j.total ? `${fmtInt(j.done)} / ${fmtInt(j.total)}` : ''}</span></li>`;
+      const name = j.title.match(/\(([^)]+)\)$/)?.[1] || 'another view'; // the job's title ends with what changes
+      const doing = j.stage === 'light' ? 'Comparing the light of the frames' : 'Redrawing frames from the downloaded imagery';
+      $('#stages').innerHTML = `<li class="active"><span class="s-ico"></span><span>${doing}</span><span>${j.total ? `${fmtInt(j.done)} / ${fmtInt(j.total)}` : ''}</span></li>`;
       $('#prog-bar').style.width = `${j.percent}%`;
-      $('#prog-title').textContent = `Showing as ${name}`;
+      $('#prog-title').textContent = { 'steady light on': 'Evening out the light', 'steady light off': 'Bringing back the original light' }[name] || `Showing as ${name}`;
       return;
     }
     if (this._prog?.job !== j.id) this._prog = { job: j.id, passes: 0, downloaded: false };
@@ -443,11 +459,13 @@ export class Studio {
     const counts = {
       find: passes ? `${fmtInt(passes)} found` : '',
       download: j.stage === 'download' ? `${fmtInt(j.done)} / ${fmtInt(j.total)}` : at > 1 ? (p.downloaded ? 'done' : 'already downloaded') : '',
+      check: j.stage === 'check' ? `${fmtInt(j.done)} / ${fmtInt(j.total)}` : at > 2 ? j.message : '', // "41 clear"
       frames: j.stage === 'frames' ? `${fmtInt(j.done)} / ${fmtInt(j.total)}` : '',
     };
     const blends = (this.run?.config?.mode || 'dates') !== 'dates';
     $('#stages').innerHTML = STAGES.map(([k, label], i) => {
-      if (k === 'frames' && blends) label = 'Blending passes and making frames';
+      if (k === 'check' && blends) label = 'Blending passes and checking clouds';
+      if (k === 'frames' && this.run?.config?.steady) label = 'Evening out the light and making frames';
       const cls = i < at ? 'done' : i === at ? 'active' : '';
       return `<li class="${cls}"><span class="s-ico"></span><span>${label}</span><span>${i <= at ? esc(counts[k] || '') : ''}</span></li>`;
     }).join('');
@@ -468,20 +486,26 @@ export class Studio {
 
   // ------------------------------------------------------------ player
 
-  // The view is part of the address, so pictures redrawn in another view are not taken from the browser cache.
-  url(f, kind = 'image') { return `/files/runs/${this.run.id}/${f[kind]}?v=${this.run.config.view}`; }
+  // The look is part of the address, so pictures drawn again are not taken from the browser cache.
+  url(f, kind = 'image') {
+    const c = this.run.config;
+    return `/files/runs/${this.run.id}/${f[kind]}?v=${c.view}${c.steady ? '-steady' : ''}`;
+  }
 
-  image(f) {
-    let img = this.images.get(this.url(f));
+  /** A frame's picture, or its "stamp": the corner with the date, for fades (see render.stamp). */
+  image(f, kind = 'image') {
+    const url = this.url(f, kind);
+    let img = this.images.get(url);
     if (!img) {
       img = new Image();
       img.decoding = 'async';
-      img.src = this.url(f);
+      img.src = url;
       img.onload = () => {
+        if (kind !== 'image') return;
         if (this.mode === 'compare') this.drawCompare();
         else if (this.frames[this.cur] === f && !this.playing) this.draw();
       };
-      this.images.set(this.url(f), img);
+      this.images.set(url, img);
     }
     return img;
   }
@@ -536,12 +560,30 @@ export class Studio {
           ctx.globalAlpha = fade.a;
           ctx.drawImage(next, 0, 0, c.width, c.height);
           ctx.globalAlpha = 1;
+          this._fadeDate(ctx, f, fade.to, fade.a, next);
         }
       }
     }
     $('#veil').hidden = title || this.playing || !f || f.include || this.live;
     this.updateReadout();
     this.markCurrent();
+  }
+
+  /** During a fade: the corner with the date, mixed without the dates, then the date of the nearer frame on top. */
+  _fadeDate(ctx, from, to, a, picture) {
+    if (!from.stamp || !to.stamp) return; // made before dates were saved on their own
+    const strips = [from, to].map((f) => this.image(f, 'stamp'));
+    if (!strips.every((s) => s.complete && s.naturalWidth)) return;
+    const { width, height } = ctx.canvas;
+    const part = (s, side) => {
+      const w = s.naturalWidth / 2, h = s.naturalHeight, k = height / picture.naturalHeight;
+      ctx.drawImage(s, side * w, 0, w, h, 0, height - h * k, (w * width) / picture.naturalWidth, h * k);
+    };
+    part(strips[0], 0);
+    ctx.globalAlpha = a;
+    part(strips[1], 0);
+    ctx.globalAlpha = 1;
+    part(strips[a < 0.5 ? 0 : 1], 1);
   }
 
   /** A preview of the title card. The exported one is drawn by the server in the same layout. */
@@ -618,7 +660,7 @@ export class Studio {
     const seq = this.frames.filter((f) => f.include);
     if (!seq.length || !this.run) return;
     if (this.filter === 'out') this.setFilter('all'); // the frames that play are not in that list
-    seq.forEach((f) => this.image(f));
+    seq.forEach((f) => { this.image(f); if (f.stamp) this.image(f, 'stamp'); });
     this.playing = true;
     let idx = Math.max(0, seq.indexOf(this.frames[this.cur]));
     const withTitle = $('#title-on').checked;
@@ -634,7 +676,7 @@ export class Studio {
         if (el >= TITLE_MS) { onTitle = false; t0 = ts; }
       } else {
         this.cur = this.frames.indexOf(seq[idx]);
-        const start = dur * (1 - FADE_SHARE);
+        const start = Math.max(0, dur - FADE_MS);
         if (this.settings.crossfade && !last && el > start) this.draw({ fade: { to: seq[idx + 1], a: clamp((el - start) / (dur - start), 0, 1) } });
         else this.draw();
         if (el >= dur + (last && this.settings.hold ? HOLD_MS : 0)) {

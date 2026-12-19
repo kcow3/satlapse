@@ -53,12 +53,13 @@ class SceneCache:
         replace(tmp, path)
         return path
 
-    def load(self, source: str, grid: Grid, pass_id: str) -> Scene | None:
+    def load(self, source: str, grid: Grid, pass_id: str, bands: tuple[str, ...] = BANDS) -> Scene | None:
+        """A pass with the bands asked for; each is stored separately, so fewer bands load faster."""
         path = self.path(source, grid, pass_id)
         try:
             with np.load(path) as z:
                 meta = json.loads(str(z["meta"]))
-                bands = {b: z[b] for b in BANDS}
+                values = {b: z[b] for b in bands}
                 quality = z["quality"]
         except FileNotFoundError:
             return None
@@ -69,7 +70,7 @@ class SceneCache:
         if quality.shape != grid.shape:
             return None
         return Scene(pass_id=meta["pass_id"], acquired=datetime.fromisoformat(meta["acquired"]),
-                     platform=meta["platform"], scene_cloud=meta["scene_cloud"], bands=bands, quality=quality)
+                     platform=meta["platform"], scene_cloud=meta["scene_cloud"], bands=values, quality=quality)
 
     def load_quality(self, source: str, grid: Grid, pass_id: str) -> np.ndarray | None:
         """Only the quality map: enough for the preview, and quick."""

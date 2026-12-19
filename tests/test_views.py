@@ -69,8 +69,8 @@ def test_index_ranges_are_inside_minus_one_to_one():
 
 def test_legend_is_stamped_on_index_views_only():
     rgb = np.full((169, 300, 3), 60, np.uint8)
-    plain = frame_image(rgb, "2026-01-05", "credit", "natural")
-    plants = frame_image(rgb, "2026-01-05", "credit", "plants")
+    plain, _ = frame_image(rgb, "2026-01-05", "credit", "natural")
+    plants, _ = frame_image(rgb, "2026-01-05", "credit", "plants")
     corner = (plain.width - 120, 0, plain.width, 60)
     assert np.asarray(plain.crop(corner)).std() < 1
     assert np.asarray(plants.crop(corner)).std() > 5
@@ -106,7 +106,8 @@ def test_rerender_changes_pictures_and_keeps_choices(made, mode):
     assert after["config"]["view"] == "plants"
     assert after["frames"][0]["include"] is (not first["include"])  # your choices stay
     assert not np.array_equal(before, pixels(store, rid, first["image"]))
-    assert [p.done for p in seen] == list(range(1, len(run["frames"]) + 1))
+    n = len(run["frames"])
+    assert [(p.stage, p.done) for p in seen] == [(s, i + 1) for s in ("check", "frames") for i in range(n)]
     assert not (store.path(rid) / ".render").exists()
 
 
@@ -146,10 +147,11 @@ def test_render_route(tmp_path):
     rid = app.state.jobs.current.run_id
 
     assert client.post(f"/api/runs/{rid}/render", json={"view": "sparkly"}).status_code == 400
+    assert client.post(f"/api/runs/{rid}/render", json={}).status_code == 400
     assert client.post("/api/runs/20200101-000000/render", json={"view": "water"}).status_code == 404
     r = client.post(f"/api/runs/{rid}/render", json={"view": "water"})
     assert r.status_code == 202 and r.json()["kind"] == "render"
     app.state.jobs.wait(30)
     job = client.get("/api/jobs/current").json()
-    assert job["status"] == "done" and job["result"] == {"run_id": rid, "view": "water"}
+    assert job["status"] == "done" and job["result"] == {"run_id": rid, "view": "water", "steady": True, "changed": "view"}
     assert client.get(f"/api/runs/{rid}").json()["config"]["view"] == "water"

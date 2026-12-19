@@ -140,7 +140,8 @@ def run_work(pipeline: Pipeline, config: RunConfig) -> Callable[[Job], dict]:
                 percent = 5 + 75 * p.done / max(1, p.total)
             else:
                 base = 80 if state["downloading"] else 5
-                percent = base + (100 - base) * p.done / max(1, p.total)
+                half = 0.4 if p.stage == "check" else 0.6
+                percent = base + (100 - base) * ((1 - half if p.stage == "frames" else 0) + half * p.done / max(1, p.total))
             changes = {"stage": p.stage, "done": p.done, "total": p.total, "message": p.message, "percent": percent}
             if p.run_id:
                 changes["run_id"] = p.run_id
@@ -155,15 +156,22 @@ def run_work(pipeline: Pipeline, config: RunConfig) -> Callable[[Job], dict]:
     return work
 
 
-def render_work(pipeline: Pipeline, run_id: str, view: str) -> Callable[[Job], dict]:
-    """Draw a run's frames again in another view, from the cache."""
+def render_work(pipeline: Pipeline, run_id: str, view: str | None = None,
+                steady: bool | None = None) -> Callable[[Job], dict]:
+    """Draw a run's frames again in another view, or with steady light on or off, from the cache."""
     def work(job: Job) -> dict:
-        def progress(p: Progress) -> None:
-            job.update(stage="render", done=p.done, total=p.total, message=p.message,
-                       percent=100 * p.done / max(1, p.total))
+        state = {"base": 0.0}  # comparing the light comes first, when it is on
 
-        pipeline.render(run_id, view, progress=progress, cancel=job.cancel)
-        return {"run_id": run_id, "view": view}
+        def progress(p: Progress) -> None:
+            if p.stage == "check":
+                state["base"] = 35.0
+            start, end = (0.0, 35.0) if p.stage == "check" else (state["base"], 100.0)
+            job.update(stage="light" if p.stage == "check" else "render", done=p.done, total=p.total,
+                       message=p.message, percent=start + (end - start) * p.done / max(1, p.total))
+
+        config = pipeline.render(run_id, view, steady, progress=progress, cancel=job.cancel)["config"]
+        return {"run_id": run_id, "view": config["view"], "steady": config["steady"],
+                "changed": "view" if view else "steady"}
 
     return work
 
@@ -181,7 +189,7 @@ def export_work(store: RunStore, run_id: str, config: ExportConfig, ffmpeg: str 
         chosen = [f for f in run["frames"] if f["include"]]
         if not chosen:
             raise ExportError("No frames are in the video. Tick at least one frame in the strip.")
-        frames = [folder / f["image"] for f in chosen]
+        frames = [(folder / f["image"], folder / f["stamp"] if f.get("stamp") else None) for f in chosen]
         rc = run["config"]
         source = get_source(rc["source"])
         credit = source.credit(int(chosen[0]["date"][:4]))
@@ -200,7 +208,7 @@ def export_work(store: RunStore, run_id: str, config: ExportConfig, ffmpeg: str 
             exporters.write_zip(names, note, exports / name, _progress(job, len(chosen)), cancelled)
             return {"name": name}
 
-        with Image.open(frames[0]) as first:
+        with Image.open(frames[0][0]) as first:
             frame_size = first.size
         shots = plan(len(frames), config, FADE_STEP_MS[config.format])
         size = output_size(rc["area"]["aspect"], frame_size, config.size)

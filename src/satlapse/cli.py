@@ -43,6 +43,8 @@ def _add_area_args(p: argparse.ArgumentParser) -> None:
     g.add_argument("--strict", choices=["relaxed", "balanced", "strict"], default="balanced", help="cloud check")
     g.add_argument("--view", choices=["natural", "infrared", "plants", "water", "builtup"],
                    help="how the frames are coloured (default natural)")
+    g.add_argument("--no-steady", action="store_true",
+                   help="keep the light as the satellites saw it, with its flicker")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -135,7 +137,7 @@ def build_config(args: argparse.Namespace, settings: Settings):
     end = args.end or date.today()
     months = [int(m) for m in args.months.split(",") if m.strip()] if args.months else []
     return RunConfig(**base, start=args.start or end - timedelta(days=365), end=end, months=months,
-                     strict=args.strict)
+                     strict=args.strict, steady=not args.no_steady)
 
 
 def _duration(seconds: float) -> str:
@@ -199,9 +201,12 @@ def _run(config, catalog, cache, store) -> int:
                 print(f"  Downloading {p.total} passes ({p.message})")
             elif p.done == p.total or p.done % 10 == 0:
                 print(f"    {p.done}/{p.total}")
-        elif p.stage == "frames" and (p.done == p.total or last["stage"] != "frames"):
-            what = "making frames" if config.mode == "dates" else "blending"
-            print(f"  Checking clouds and {what}... {p.done}/{p.total}, {p.message}")
+        elif p.stage in ("check", "frames") and (p.done == p.total or last["stage"] != p.stage):
+            if p.stage == "check":
+                what = "Checking clouds" if config.mode == "dates" else "Blending and checking clouds"
+            else:
+                what = "Evening out the light and making frames" if config.steady else "Making frames"
+            print(f"  {what}... {p.done}/{p.total}, {p.message}")
         last["stage"] = p.stage
         sys.stdout.flush()
 

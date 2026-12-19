@@ -9,12 +9,16 @@ import unicodedata
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
+from satlapse.light import Fit, adjust
 from satlapse.sources.base import Scene
 from satlapse.views import VIEWS, Legend
 
 NO_DATA_RGB = (34, 34, 38)
-NATURAL_MAX = 0.30  # reflectance shown as full brightness
-INFRARED_MAX = {"nir": 0.50, "red": 0.25, "green": 0.25}
+# Colour views: the bands shown as red, green and blue, and the reflectance shown as full brightness.
+COLOURS = {
+    "natural": {"red": 0.30, "green": 0.30, "blue": 0.30},
+    "infrared": {"nir": 0.50, "red": 0.25, "green": 0.25},  # healthy plants glow red
+}
 # Index views: (a, b, low, high). The index (a - b) / (a + b) is coloured along the view's legend
 # from low to high; values beyond either end get the end colour.
 INDEX = {
@@ -40,20 +44,30 @@ def stretch(reflectance: np.ndarray, low: float, high: float, gamma: float = GAM
     return np.round(v * 255).astype(np.uint8)
 
 
+def view_bands(view: str) -> tuple[str, ...]:
+    """The bands a view's layers are made of."""
+    return COLOURS[view] if view in COLOURS else INDEX[view][:2]
+
+
+def view_layers(scene: Scene, view: str) -> list[np.ndarray]:
+    """What steady light evens out: the three colour bands, or the index itself (x 10 000) in an
+    index view. Changing the two bands of an index one by one would bend their ratio."""
+    if view in COLOURS:
+        return [scene.bands[b] for b in COLOURS[view]]
+    return [index_values(scene, *INDEX[view][:2]) * 10000]
+
+
+def colour_view(scene: Scene, view: str, light: Fit) -> np.ndarray:
+    """Three bands shown as red, green and blue, as (rows, cols, 3) uint8."""
+    bands = adjust(np.stack(view_layers(scene, view)).astype(np.float32), light) / 10000
+    out = np.stack([stretch(v, 0.0, high) for v, high in zip(bands, COLOURS[view].values(), strict=True)], axis=-1)
+    out[scene.quality == 0] = NO_DATA_RGB
+    return out
+
+
 def natural(scene: Scene) -> np.ndarray:
-    """What your eyes would see: red, green and blue, as (rows, cols, 3) uint8."""
-    rgb = np.stack([scene.bands[b] for b in ("red", "green", "blue")], axis=-1)
-    out = stretch(rgb.astype(np.float32) / 10000, 0.0, NATURAL_MAX)
-    out[scene.quality == 0] = NO_DATA_RGB
-    return out
-
-
-def infrared(scene: Scene) -> np.ndarray:
-    """Near-infrared as red, red as green, green as blue: healthy plants glow red."""
-    out = np.stack([stretch(scene.bands[b].astype(np.float32) / 10000, 0.0, INFRARED_MAX[b])
-                    for b in ("nir", "red", "green")], axis=-1)
-    out[scene.quality == 0] = NO_DATA_RGB
-    return out
+    """What your eyes would see."""
+    return colour_view(scene, "natural", [])
 
 
 def index_values(scene: Scene, a: str, b: str) -> np.ndarray:
@@ -69,11 +83,12 @@ def ramp(stops: tuple[str, ...], t: np.ndarray) -> np.ndarray:
     return np.stack([np.interp(t, x, rgb[:, c]) for c in range(3)], axis=-1)
 
 
-def index_view(scene: Scene, key: str) -> np.ndarray:
+def index_view(scene: Scene, key: str, light: Fit) -> np.ndarray:
     """An index coloured along its legend, lightly shaded by brightness so streets and fields
     stay recognisable."""
-    a, b, low, high = INDEX[key]
-    t = np.clip((index_values(scene, a, b) - low) / (high - low), 0, 1)
+    low, high = INDEX[key][2:]
+    index = adjust(np.stack(view_layers(scene, key)), light)[0] / 10000
+    t = np.clip((index - low) / (high - low), 0, 1)
     colour = ramp(VIEWS[key].legend.stops, t)
     lum = natural(scene).astype(np.float32).mean(axis=-1) / 255
     shade = np.clip(0.85 + 0.6 * (lum - np.median(lum)), 0.7, 1.15)
@@ -84,14 +99,12 @@ def index_view(scene: Scene, key: str) -> np.ndarray:
     return out
 
 
-def view_image(scene: Scene, view: str) -> np.ndarray:
-    """The scene shown in a view, as (rows, cols, 3) uint8."""
-    if view == "natural":
-        return natural(scene)
-    if view == "infrared":
-        return infrared(scene)
+def view_image(scene: Scene, view: str, light: Fit | None = None) -> np.ndarray:
+    """The scene shown in a view, as (rows, cols, 3) uint8, with its light evened out if given."""
+    if view in COLOURS:
+        return colour_view(scene, view, light or [])
     if view in INDEX:
-        return index_view(scene, view)
+        return index_view(scene, view, light or [])
     raise ValueError(f"Unknown view {view!r}")
 
 
@@ -125,19 +138,20 @@ def plain(text: str) -> str:
     return "".join(c for c in text if c.isascii() and not unicodedata.combining(c))
 
 
-def frame_image(rgb: np.ndarray, label: str, credit: str, view: str = "natural") -> Image.Image:
-    """Enlarged frame with the date bottom-left and the imagery credit bottom-right. Views with a
-    colour scale get a small legend top-right, so a shared video still explains its colours."""
+def frame_image(rgb: np.ndarray, label: str, credit: str, view: str = "natural") -> tuple[Image.Image, Image.Image]:
+    """Enlarged frame with the date bottom-left and the imagery credit bottom-right, and the strip
+    for fading its date (see stamp). Views with a colour scale get a small legend top-right, so a
+    shared video still explains its colours."""
     h, w = rgb.shape[:2]
     f = scale_factor(w, h)
     img = Image.fromarray(rgb, "RGB")
     if f > 1:
         img = img.resize((w * f, h * f), Image.Resampling.LANCZOS)
-    stamp(img, label, credit)
+    strip = stamp(img, label, credit)
     v = VIEWS[view]
     if v.legend:
         img = stamp_legend(img, v.name, v.legend)
-    return img
+    return img, strip
 
 
 def stamp_legend(img: Image.Image, name: str, legend: Legend) -> Image.Image:
@@ -171,7 +185,10 @@ def stamp_legend(img: Image.Image, name: str, legend: Legend) -> Image.Image:
     return out
 
 
-def stamp(img: Image.Image, label: str, credit: str) -> None:
+def stamp(img: Image.Image, label: str, credit: str) -> Image.Image:
+    """Write the date and the credit on a frame. Returns the corner with the date as a strip of two
+    pictures side by side: the corner without the date, and the date alone on a clear background.
+    A fade uses it to mix two frames without their dates showing through each other."""
     w, h = img.size
     scale = math.sqrt(w * h)
     big, small = _font(max(14, round(scale / 24))), _font(max(10, round(scale / 52)))
@@ -184,13 +201,24 @@ def stamp(img: Image.Image, label: str, credit: str) -> None:
     label_w, label_h = lb[2] - lb[0], lb[3] - lb[1]
     credit_w, credit_h = cb[2] - cb[0], cb[3] - cb[1]
 
-    label_xy = (margin - lb[0], h - margin - label_h - lb[1])
-    draw.text(label_xy, label, font=big, stroke_width=2, **style)
     if margin + label_w + margin * 2 + credit_w + margin <= w:
         credit_xy = (w - margin - credit_w - cb[0], h - margin - credit_h - cb[1])
     else:  # no room beside the date: put the credit on a line above it
         credit_xy = (margin - cb[0], h - margin - label_h - margin // 2 - credit_h - cb[1])
     draw.text(credit_xy, credit, font=small, stroke_width=1, **style)
+
+    # The corner is as wide as the widest label of this kind, so it is the same for every frame of a run.
+    widest = "".join("0" if c.isdigit() else "M" if c.isalpha() else c for c in label)
+    room = max(label_w, math.ceil(draw.textlength(widest, font=big)) + 4)
+    corner = (min(w, margin * 2 + room), min(h, margin * 2 + math.ceil(big.size * 1.3)))
+    date = Image.new("RGBA", corner, (0, 0, 0, 0))
+    ImageDraw.Draw(date).text((margin - lb[0], corner[1] - margin - label_h - lb[1]), label, font=big, stroke_width=2,
+                              **style)
+    strip = Image.new("RGBA", (corner[0] * 2, corner[1]))
+    strip.paste(img.crop((0, h - corner[1], corner[0], h)), (0, 0))
+    strip.paste(date, (corner[0], 0))
+    img.paste(date, (0, h - corner[1]), date)
+    return strip
 
 
 def thumbnail(img: Image.Image, width: int = 320) -> Image.Image:

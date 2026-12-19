@@ -1,4 +1,5 @@
-"""A run from start to finish: find passes, download what is missing, check clouds, make frames.
+"""A run from start to finish: find passes, download what is missing, check clouds, even out the light, make
+frames.
 
 A frame is one pass ("Every clear pass") or a blend of every pass in a month or year.
 
@@ -13,28 +14,28 @@ import logging
 import shutil
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 
-from satlapse import blend
+from satlapse import blend, light
 from satlapse.cache import SceneCache
 from satlapse.catalog import Catalog
 from satlapse.clouds import pct, screen
 from satlapse.files import replace
 from satlapse.models import RunConfig
-from satlapse.render import frame_image, thumbnail, view_image
-from satlapse.runs import RunStore
+from satlapse.render import frame_image, thumbnail, view_bands, view_image, view_layers
+from satlapse.runs import FOLDERS, RunStore
 from satlapse.sources import Pass, Scene, get_source
+from satlapse.sources.base import BANDS
 
 log = logging.getLogger(__name__)
 
 WORKERS = 4
 ATTEMPTS = 3
 BACKOFF = 2.0  # seconds, doubled per retry
-
-
+HOLD_BYTES = 500_000_000  # blends kept in memory between checking and drawing
 
 GONE = ("Some of the downloaded imagery for this timelapse is no longer on this computer. "
         "Make it again to download it.")
@@ -50,7 +51,7 @@ class RunError(Exception):
 
 @dataclass(frozen=True)
 class Progress:
-    stage: str  # "find", "download", "frames"
+    stage: str  # "find", "download", "check", "frames"
     done: int
     total: int
     message: str
@@ -120,14 +121,17 @@ class Pipeline:
             failed = self._download(engine, grid, missing, len(passes), report, cancel)
             download_seconds = time.monotonic() - t0
 
-            make = self._pass_frames if config.mode == "dates" else self._blend_frames
-            frames = make(config, engine, grid, passes, failed, folder,
-                          lambda done, total, kept, frame: report(Progress(
-                              "frames", done, total, f"{kept} clear so far", run_id=run_id, frame=frame)),
-                          cancel)
+            check = self._check_passes if config.mode == "dates" else self._check_blends
+            samples: list[light.Sample] = []
+            held: dict[str, Scene] = {}
+            frames = check(config, engine, grid, passes, failed, samples, held,
+                           lambda done, total, kept: report(Progress(
+                               "check", done, total, f"{kept} clear so far", run_id=run_id)), cancel)
             if not frames:
                 raise RunError("Could not download any imagery. Check your internet connection and try again.")
             kept = sum(f["keep"] for f in frames)
+            for i, f in enumerate(self._draw(config, engine.info, grid, frames, samples, folder, cancel, held)):
+                report(Progress("frames", i + 1, len(frames), f"{kept} clear", run_id=run_id, frame=f))
             data["frames"] = frames
             data["stats"] = {
                 "passes": len(found), "used": len(passes), "cached": len(passes) - len(missing),
@@ -148,14 +152,6 @@ class Pipeline:
             self.store.write(run_id, data)
         return data
 
-    @staticmethod
-    def _frame(folder, info, scene, key: str, label: str, year: int, view: str) -> dict:
-        """Save the frame and its thumbnail; return the file part of the frame's record."""
-        img = frame_image(view_image(scene, view), label, info.credit(year), view)
-        img.save(folder / "frames" / f"{key}.png")
-        thumbnail(img).save(folder / "thumbs" / f"{key}.webp", quality=82)
-        return {"image": f"frames/{key}.png", "thumb": f"thumbs/{key}.webp"}
-
     def _blend(self, source: str, grid, ids: list[str], qualities: dict | None = None):
         """Bands and quality of a blend of the cached passes `ids` (see blend.combine)."""
         qualities = qualities or {pid: self.cache.load_quality(source, grid, pid) for pid in ids}
@@ -168,9 +164,10 @@ class Pipeline:
 
         return blend.combine([qualities[pid] for pid in ids], band)
 
-    def render(self, run_id: str, view: str, progress: Callable[[Progress], None] | None = None,
-               cancel: threading.Event | None = None) -> dict:
-        """Draw a finished run's frames again in another view, from the cached imagery.
+    def render(self, run_id: str, view: str | None = None, steady: bool | None = None,
+               progress: Callable[[Progress], None] | None = None, cancel: threading.Event | None = None) -> dict:
+        """Draw a finished run's frames again in another view, or with steady light on or off, from
+        the cached imagery.
 
         Nothing is downloaded and frame choices are kept. New pictures go to a side folder and
         replace the old ones only once all are made, so a cancelled render changes nothing.
@@ -180,44 +177,83 @@ class Pipeline:
         data = self.store.read(run_id)
         if data is None:
             raise RunError("That timelapse no longer exists.")
-        config = RunConfig.model_validate({**data["config"], "view": view})
+        look = {"view": view or data["config"]["view"],
+                "steady": data["config"].get("steady", False) if steady is None else steady}  # not in older runs
+        config = RunConfig.model_validate({**data["config"], **look})
         info = get_source(config.source)
         grid = config.area.grid(info.resolution_m)
         folder = self.store.path(run_id)
         side = folder / ".render"
         shutil.rmtree(side, ignore_errors=True)
-        (side / "frames").mkdir(parents=True)
-        (side / "thumbs").mkdir()
+        for name in FOLDERS:
+            (side / name).mkdir(parents=True)
         frames = data["frames"]
+        n = len(frames)
         try:
-            for i, f in enumerate(frames):
+            samples = []
+            for i, f in enumerate(frames if config.steady else []):
                 if cancel.is_set():
                     raise Cancelled
-                if "blended" in f:
-                    bands, quality = self._blend(config.source, grid, f["blended"])
-                    scene = Scene(pass_id=f["id"], acquired=datetime.fromisoformat(f["date"]), platform=f["platform"],
-                                  scene_cloud=f["scene_cloud"], bands=bands, quality=quality)
-                else:
-                    scene = self.cache.load(config.source, grid, f["id"])
-                    if scene is None:
-                        raise RunError(GONE)
-                self._frame(side, info, scene, f["id"], f["label"], int(f["date"][:4]), view)
-                report(Progress("frames", i + 1, len(frames), f"{i + 1} of {len(frames)} drawn", run_id=run_id))
+                scene = self._scene(config.source, grid, f, view_bands(config.view))
+                samples.append(self._sample(scene, config, f))
+                report(Progress("check", i + 1, n, f"{i + 1} of {n} compared", run_id=run_id))
+            for i, f in enumerate(self._draw(config, info, grid, frames, samples, side, cancel)):
+                report(Progress("frames", i + 1, n, f"{i + 1} of {n} drawn", run_id=run_id))
             if cancel.is_set():
                 raise Cancelled
+            (folder / "stamps").mkdir(exist_ok=True)  # not in older runs
             for f in frames:
-                for rel in (f["image"], f["thumb"]):
+                for rel in (f["image"], f["thumb"], f["stamp"]):
                     replace(side / rel, folder / rel)
-            with self.store.lock:  # frame choices may have changed meanwhile: change only the view
+            with self.store.lock:  # frame choices may have changed meanwhile: change only the look
                 data = self.store.read(run_id)
-                data["config"]["view"] = view
+                data["config"].update(look)
+                for f, drawn in zip(data["frames"], frames, strict=True):
+                    f["stamp"] = drawn["stamp"]
                 self.store.write(run_id, data)
         finally:
             shutil.rmtree(side, ignore_errors=True)
         return data
 
-    def _pass_frames(self, config, engine, grid, passes, failed, folder, report, cancel) -> list[dict]:
-        """One frame per pass."""
+    def _scene(self, source: str, grid, f: dict, bands: tuple[str, ...] = BANDS) -> Scene:
+        """The imagery of a frame, from the cache: its pass, or its blend."""
+        if "blended" in f:
+            values, quality = self._blend(source, grid, f["blended"])
+            return Scene(pass_id=f["id"], acquired=datetime.fromisoformat(f["date"]), platform=f["platform"],
+                         scene_cloud=f["scene_cloud"], bands=values, quality=quality)
+        scene = self.cache.load(source, grid, f["id"], bands)
+        if scene is None:
+            raise RunError(GONE)
+        return scene
+
+    @staticmethod
+    def _sample(scene: Scene, config: RunConfig, f: dict) -> light.Sample:
+        return light.sample(view_layers(scene, config.view), scene.quality, date.fromisoformat(f["date"]))
+
+    def _draw(self, config, info, grid, frames: list[dict], samples: list[light.Sample], folder, cancel,
+              held: dict[str, Scene] | None = None) -> Iterator[dict]:
+        """Make the pictures of checked frames, one by one, adding their files to each frame's record.
+        With steady light, `samples` holds a small copy of every frame."""
+        held = held or {}
+        fits = [None] * len(frames)
+        if config.steady:
+            fits = light.match(samples, [f["keep"] for f in frames],
+                               None if config.mode == "yearly" else light.MAX_DAYS)
+        for f, fit in zip(frames, fits, strict=True):
+            if cancel.is_set():
+                raise Cancelled
+            scene = held.pop(f["id"], None) or self._scene(config.source, grid, f)
+            img, strip = frame_image(view_image(scene, config.view, fit), f["label"], info.credit(int(f["date"][:4])),
+                                     config.view)
+            key = f["id"]
+            f.update(image=f"frames/{key}.png", thumb=f"thumbs/{key}.webp", stamp=f"stamps/{key}.png")
+            img.save(folder / f["image"])
+            strip.save(folder / f["stamp"])
+            thumbnail(img).save(folder / f["thumb"], quality=82)
+            yield f
+
+    def _check_passes(self, config, engine, grid, passes, failed, samples, held, report, cancel) -> list[dict]:
+        """One frame per pass, with its verdict but no picture yet. Adds each one's sample to `samples`."""
         frames: list[dict] = []
         kept = 0
         gap_reason = getattr(engine, "gap_reason", lambda p: None)
@@ -226,28 +262,29 @@ class Pipeline:
                 raise Cancelled
             if p.id in failed:
                 continue
-            scene = self.cache.load(config.source, grid, p.id)
+            scene = self.cache.load(config.source, grid, p.id, view_bands(config.view) if config.steady else ())
             if scene is None:
                 failed[p.id] = "The downloaded file could not be read"
                 continue
             verdict = screen(scene.quality, config.strict).to_json()
             if verdict["why"] == "gaps" and (why := gap_reason(p)):
                 verdict["reason"] = why
-            label = p.date.isoformat()
+            day = p.date.isoformat()
             kept += verdict["keep"]
-            frame = {"id": p.id, "date": label, "label": label, "platform": p.platform,
-                     "scene_cloud": p.scene_cloud, "include": verdict["keep"], **verdict,
-                     **self._frame(folder, engine.info, scene, p.id, label, p.date.year, config.view)}
-            frames.append(frame)
-            report(i + 1, len(passes), kept, frame)
+            frames.append({"id": p.id, "date": day, "label": day, "platform": p.platform,
+                           "scene_cloud": p.scene_cloud, "include": verdict["keep"], **verdict})
+            if config.steady:
+                samples.append(self._sample(scene, config, frames[-1]))
+            report(i + 1, len(passes), kept)
         mark_same_day(frames)
         return frames
 
-    def _blend_frames(self, config, engine, grid, passes, failed, folder, report, cancel) -> list[dict]:
-        """One frame per month or year, blended from the clearest passes in it."""
+    def _check_blends(self, config, engine, grid, passes, failed, samples, held, report, cancel) -> list[dict]:
+        """One frame per month or year, blended from the clearest passes in it, with its verdict but no
+        picture yet. Blends are slow to make, so as many as fit in HOLD_BYTES are kept in `held`."""
         groups = blend.group([p for p in passes if p.id not in failed], config.mode)
         frames: list[dict] = []
-        kept = 0
+        kept = room = 0
         for i, (period, group) in enumerate(groups):
             if cancel.is_set():
                 raise Cancelled
@@ -271,13 +308,15 @@ class Pipeline:
             else:
                 verdict["reason"] = f"{verdict['reason']}, even blending {passes_word}"
             kept += verdict["keep"]
-            frame = {"id": period.key, "date": period.first.isoformat(), "label": period.label,
-                     "platform": scene.platform, "scene_cloud": scene.scene_cloud, "passes": len(group),
-                     "blended": chosen, "include": verdict["keep"], **verdict,
-                     **self._frame(folder, engine.info, scene, period.key, period.label, period.first.year,
-                                   config.view)}
-            frames.append(frame)
-            report(i + 1, len(groups), kept, frame)
+            frames.append({"id": period.key, "date": period.first.isoformat(), "label": period.label,
+                           "platform": scene.platform, "scene_cloud": scene.scene_cloud, "passes": len(group),
+                           "blended": chosen, "include": verdict["keep"], **verdict})
+            if config.steady:
+                samples.append(self._sample(scene, config, frames[-1]))
+            room += quality.nbytes + sum(a.nbytes for a in bands.values())
+            if room <= HOLD_BYTES:
+                held[period.key] = scene
+            report(i + 1, len(groups), kept)
         return frames
 
     def _download(self, engine, grid, missing: list[Pass], total: int,
