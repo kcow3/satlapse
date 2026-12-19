@@ -22,4 +22,6 @@ Known limits:
 - Tested on Windows 11 only. macOS and Linux should work.
 - A pixel is 10 m (Sentinel-2) or 30 m (Landsat), so single houses and streets look soft.
 - The cloud check does not catch thin haze. Untick hazy frames by hand.
+- Landsat from mid-2003 to 2012 can show faint stripes, most visible on water, and open water
+  changes colour around 2013. Both come from the source imagery.
 - The Built-up view also shows dry, bare ground as red.

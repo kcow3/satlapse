@@ -32,7 +32,8 @@ export class AreaMap {
     this.map.setMissingStyleImageResolver((id) => {
       if (!this.map.hasImage(id)) this.map.addImage(id, { width: 1, height: 1, data: new Uint8Array(4) });
     });
-    this.map.on('load', () => this._onLoad());
+    // Not 'load': that waits for every tile, and the box should show at once on a slow connection.
+    this.map.once('style.load', () => this._onLoad());
     this.map.on('error', (e) => console.warn('Map:', e?.error?.message || e));
     this._wireDrag();
   }
@@ -41,8 +42,13 @@ export class AreaMap {
     const m = this.map;
     const sat = this.opts.config.map.satellite;
     m.addSource('satellite', { type: 'raster', tiles: [sat.tiles], tileSize: 256, maxzoom: sat.maxzoom, attribution: sat.attribution });
-    const firstSymbol = m.getStyle().layers.find((l) => l.type === 'symbol')?.id;
-    m.addLayer({ id: 'satellite', type: 'raster', source: 'satellite', layout: { visibility: 'none' }, paint: { 'raster-brightness-max': 0.9 } }, firstSymbol);
+    // Above every street and building, below the place names that come after them in the style.
+    const layers = m.getStyle().layers;
+    const names = layers.slice(layers.findLastIndex((l) => l.type !== 'symbol') + 1);
+    this._names = names.map((l) => ({
+      id: l.id, color: m.getPaintProperty(l.id, 'text-color'), halo: m.getPaintProperty(l.id, 'text-halo-color'),
+    }));
+    m.addLayer({ id: 'satellite', type: 'raster', source: 'satellite', layout: { visibility: 'none' }, paint: { 'raster-brightness-max': 0.9 } }, names[0]?.id);
     m.addSource('mask', { type: 'geojson', data: this._maskGeo() });
     m.addSource('box', { type: 'geojson', data: this._boxGeo() });
     m.addLayer({ id: 'mask', type: 'fill', source: 'mask', paint: { 'fill-color': '#04060a', 'fill-opacity': 0.5 } });
@@ -174,7 +180,13 @@ export class AreaMap {
 
   setBasemap(kind) {
     this._basemap = kind;
-    if (this.ready) this.map.setLayoutProperty('satellite', 'visibility', kind === 'satellite' ? 'visible' : 'none');
+    if (!this.ready) return;
+    const sat = kind === 'satellite';
+    this.map.setLayoutProperty('satellite', 'visibility', sat ? 'visible' : 'none');
+    for (const n of this._names) { // the dark style's grey names are hard to read on imagery
+      this.map.setPaintProperty(n.id, 'text-color', sat ? '#ffffff' : n.color);
+      this.map.setPaintProperty(n.id, 'text-halo-color', sat ? 'rgba(0, 0, 0, .75)' : n.halo);
+    }
   }
 
   zoomIn() { this.map.zoomIn(); }

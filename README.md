@@ -6,12 +6,12 @@ Search for a place or drag a box on the map, pick a time span, and satlapse turn
 satellite passes over that area into a video you can watch, compare and share. It runs
 as a small web app on your own computer, with no account or API key needed.
 
-> **Status: early development.** You can make timelapses from start to finish, with
-> Sentinel-2 (2017 to today) or Landsat (1984 to today), from every clear pass or as
-> monthly or yearly blends: frame a place, preview the clear frames, make it, review
-> the frames, compare any two of them, show them as infrared, plant health, water or
-> built-up, and export MP4, WebP, GIF or a ZIP of frames. Share polish and a first
-> release come next; see [the roadmap](#roadmap).
+![Palm Jumeirah, Dubai, rising from the sea between 1999 and 2026](docs/images/palm-jumeirah.webp)
+
+*Palm Jumeirah, Dubai, 1999 to 2026: one Landsat blend per year, made and exported with
+satlapse. Landsat imagery courtesy of the U.S. Geological Survey.*
+
+See the [changelog](CHANGELOG.md) for what is in each release.
 
 ## What it does
 
@@ -24,6 +24,13 @@ as a small web app on your own computer, with no account or API key needed.
   built-up areas
 - **Before/after compare:** swipe between any two frames
 - **Share-ready export** as MP4, WebP or GIF, in 16:9, 1:1 or 9:16
+
+| Frame a place | Review, compare and export |
+|---|---|
+| ![The Create page: a box on the map, with the settings and the preview](docs/images/create.jpg) | ![The Studio: a before/after swipe between 2001 and 2026](docs/images/studio.jpg) |
+
+*Map pictures: Sentinel-2 cloudless 2016 by EOX IT Services GmbH (CC BY 4.0), OpenFreeMap,
+© OpenMapTiles, data © OpenStreetMap contributors. Frames: U.S. Geological Survey.*
 
 ## Quick start
 
@@ -66,6 +73,10 @@ app with `Ctrl+C`. To update it later, run `git pull` and start it again.
 For change over decades, pick **Landsat**, **One per year** and the dry months: each
 year then gives one comparable, cloud-free picture. Landsat's pixels are 30 m, so a
 box of 10 km or more looks much sharper than a street-sized one.
+
+Two things to expect with Landsat: from mid-2003 to 2012 some places were mostly seen by
+Landsat 7, whose damaged scanner leaves faint stripes, and open water changes colour
+around 2013, when Landsat 8 takes over. Both come from the source imagery.
 
 Press the ☆ star to keep a place under **Places**. Give the place a name before you
 make the video: exports are named after it.

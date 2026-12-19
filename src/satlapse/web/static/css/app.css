@@ -302,7 +302,7 @@ details.adv .adv-body { display: grid; gap: 14px; padding-bottom: 16px; }
 .center-dot { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; cursor: move; }
 .center-dot::before { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px rgba(138, 180, 255, .3), 0 0 16px rgba(138, 180, 255, .7); }
 
-.maplibregl-ctrl-attrib { background: rgba(10, 12, 16, .75) !important; color: var(--faint); font-size: 11px; }
+.maplibregl-ctrl-attrib { background: rgba(10, 12, 16, .75) !important; color: var(--muted) !important; font-size: 11px; }
 .maplibregl-ctrl-attrib a { color: var(--muted) !important; }
 .maplibregl-ctrl-attrib-button { filter: invert(1); }
 
