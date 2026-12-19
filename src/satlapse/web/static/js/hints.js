@@ -57,6 +57,9 @@ export function initHints() {
   window.addEventListener('scroll', () => { if (quiet) hide(); else if (owner) place(); }, true); // Tab scrolls too
   window.addEventListener('resize', hide);
   window.addEventListener('hashchange', hide);
+  // a button that changes its meaning while the mouse rests on it, such as Export and Cancel
+  new MutationObserver((list) => { if (list.some((m) => m.target === owner)) hide(); })
+    .observe(document.body, { subtree: true, attributeFilter: ['data-tip'] });
 }
 
 const isHelp = (el) => !!el?.dataset.help;

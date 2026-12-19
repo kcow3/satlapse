@@ -52,6 +52,7 @@ export class Studio {
     this.images = new Map();
     this.pending = {};
     this.exporting = null;
+    this.ready = null; // the newest finished export, {run, name}: its Download button stays on screen
     this.mode = 'play'; // or 'compare'
     this.settings = this._loadSettings();
   }
@@ -63,7 +64,7 @@ export class Studio {
     $$('#side-tabs button').forEach((b) => { b.onclick = () => this.setTab(b.dataset.v); });
     $('#prev').onclick = () => this.step(-1);
     $('#next').onclick = () => this.step(1);
-    $('#play').onclick = () => this.togglePlay();
+    $('#play').onclick = $('#player').onclick = () => this.togglePlay(); // the picture itself too, as in any video player
     $('#scrub').oninput = (e) => {
       this.stop();
       const list = this.visible();
@@ -98,6 +99,7 @@ export class Studio {
     for (const id of ['#title-text', '#title-sub']) $(id).oninput = () => { if (!this.playing && $('#title-on').checked) this.draw({ title: true }); };
     $('#export').onclick = () => (this.exporting ? this.cancelExport() : this.export(this.settings.format));
     $('#zip').onclick = () => this.export('zip');
+    $('#ready-close').onclick = () => { this.ready = null; this._showReady(); };
     $('#exports').addEventListener('click', (e) => this._exportsClick(e));
 
     document.addEventListener('keydown', (e) => this._key(e));
@@ -589,8 +591,14 @@ export class Studio {
     scrub.value = Math.max(0, pos);
     scrub.style.setProperty('--fill', `${list.length > 1 ? (Math.max(0, pos) / (list.length - 1)) * 100 : 0}%`);
     $('#readout').innerHTML = list.length && f ? `<b>${pos + 1}</b> / ${list.length}<span class="rd-date"> · ${esc(longDate(f))}</span>` : (this.live ? 'Frames appear here as they are made' : 'No frames');
-    $('#play').innerHTML = icon(this.playing ? 'pause' : 'play', 'fill');
-    $('#play').setAttribute('aria-label', this.playing ? 'Pause' : 'Play');
+    const label = this.playing ? 'Pause' : 'Play', play = $('#play');
+    // Only on a change: this runs on every screen refresh, and replacing the icon between
+    // press and release would swallow the click.
+    if (play.getAttribute('aria-label') !== label) {
+      play.setAttribute('aria-label', label);
+      play.dataset.tip = `${label} (Space)`;
+      play.innerHTML = icon(label.toLowerCase(), 'fill');
+    }
   }
 
   step(dir) {
@@ -879,6 +887,8 @@ export class Studio {
       else return toast('This browser cannot make MP4 videos. Use a current Edge or Chrome, or export WebP.', { kind: 'error' });
     }
     this.exporting = { format, run: run.id, cancelled: false, encode };
+    this.ready = null;
+    this._showReady();
     this._exportUi(true, format === 'zip' ? 'Packing frames…' : 'Preparing pictures…', 0);
     try {
       await this.app.jobs.startExport(run.id, cfg);
@@ -914,10 +924,14 @@ export class Studio {
         await api.uploadExport(ex.run, name, blob);
       }
       this.exporting = null;
+      this.ready = { run: ex.run, name };
       this._exportUi(false);
-      if (this.run?.id === ex.run) await this.refreshExports();
-      const url = `/files/runs/${ex.run}/exports/${encodeURIComponent(name)}?download=1`;
-      toast(`Exported ${name}`, { action: { label: 'Download', onClick: () => { location.href = url; } } });
+      const here = this.run?.id === ex.run;
+      if (here) await this.refreshExports();
+      if (here && this.app.page === 'studio') {
+        if (document.activeElement === $('#export')) $('#ready-dl').focus({ preventScroll: true }); // Enter downloads, and screen readers say it is ready
+        $('#ready').scrollIntoView({ block: 'nearest' });
+      } else toast(this._readyTitle(name), { action: { label: 'Open', onClick: () => { location.hash = `#studio/${ex.run}`; } } });
     } catch (e) {
       this.exporting = null;
       this._exportUi(false);
@@ -940,10 +954,25 @@ export class Studio {
     $('i', $('#export-bar')).style.width = `${percent}%`;
     if (on) $('#export-tip').dataset.tip = 'Stop this export';
     $('#export-label').textContent = on ? 'Cancel export' : `Export ${FORMAT_NAMES[this.settings.format]}`;
-    $('#export').classList.toggle('btn-primary', !on);
     $('#zip').disabled = on;
     if (on) $('#export').disabled = false;
     else this.updateSummary();
+    this._showReady();
+  }
+
+  _readyTitle(name) { return name.endsWith('.zip') ? 'Your frames are ready' : `Your ${FORMAT_NAMES[name.split('.').pop()]} is ready`; }
+
+  /** The finished file with a big Download button. It stays until it is closed or a new export starts. */
+  _showReady() {
+    const x = this.ready?.run === this.run?.id && this.run?.exports?.find((e) => e.name === this.ready.name);
+    $('#ready').hidden = !x;
+    $('#export').classList.toggle('btn-primary', !x && !this.exporting); // one main button at a time
+    if (!x) return;
+    $('#ready-title').textContent = this._readyTitle(x.name);
+    $('#ready-name').textContent = x.name;
+    $('#ready-name').dataset.tip = x.name;
+    $('#ready-dl').href = `${x.url}?download=1`;
+    $('#ready-size').textContent = fmtBytes(x.bytes);
   }
 
   async refreshExports() {
@@ -956,6 +985,8 @@ export class Studio {
 
   renderExports() {
     const list = this.run?.exports || [];
+    $('#exports-head').hidden = !list.length;
+    this._showReady();
     $('#exports').innerHTML = list.map((x) => {
       const kind = x.name.split('.').pop();
       return `<li>${icon(kind === 'zip' ? 'archive' : 'film', 'sm')}<span class="x-name" data-tip="${esc(x.name)}">${esc(x.name)}</span><span class="x-size">${FORMAT_NAMES[kind] || kind} · ${fmtBytes(x.bytes)}</span>

@@ -95,8 +95,8 @@ trying again is quicker.
 
 When it is done:
 
-- **Review the frames.** Press play to watch it at the speed it will export. Each frame
-  in the strip is ticked if it is in the video. Untick a frame with a cloud the check
+- **Review the frames.** Press play to watch it at the speed it will export, and click the
+  picture or press Space to pause. Each frame in the strip is ticked if it is in the video. Untick a frame with a cloud the check
   missed, or tick one back in. The X key does the same for the frame on screen.
   Leaving a frame out shows why, and **Details** sums up the reasons.
 - **Show as** another view at the top of the Studio: infrared, plant health, water or
@@ -118,6 +118,9 @@ When it is done:
   Pick the size (Full HD, HD or the original pixels), the speed, smooth transitions,
   a pause on the last frame and an optional title card. Every frame keeps its date and
   the imagery credit, as the data licences require.
+
+  When the file is made, a **Download** button appears above the export button and stays
+  there. Earlier exports are listed under **Your files**.
 - If your browser cannot make MP4 and [FFmpeg](https://ffmpeg.org/) is installed,
   satlapse uses FFmpeg instead. FFmpeg is optional and never included with satlapse.
 - Exports are kept with the run. **History** lists past runs to open again or

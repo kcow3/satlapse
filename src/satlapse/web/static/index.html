@@ -154,7 +154,7 @@
             <select class="field" id="run-view" aria-label="Show as"></select>
           </label>
           <div class="seg" id="mode-seg" role="group" aria-label="Player mode">
-            <button type="button" data-v="play" aria-pressed="true" data-tip="Watch the timelapse"><i data-icon="play" class="sm"></i>Play</button>
+            <button type="button" data-v="play" aria-pressed="true" data-tip="Watch the timelapse"><i data-icon="film"></i>Watch</button>
             <button type="button" data-v="compare" aria-pressed="false" data-tip="Slide between two dates"><i data-icon="compare"></i>Compare</button>
           </div>
         </div>
@@ -182,7 +182,7 @@
           </div>
           <div class="controls" id="controls">
             <button class="icon-btn" id="prev" type="button" aria-label="Previous frame" data-tip="Previous frame (←)"><i data-icon="prev"></i></button>
-            <button class="play" id="play" type="button" aria-label="Play" data-tip="Play or pause (Space)"><i data-icon="play" class="fill"></i></button>
+            <button class="play" id="play" type="button" aria-label="Play" data-tip="Play (Space)"><i data-icon="play" class="fill"></i></button>
             <button class="icon-btn" id="next" type="button" aria-label="Next frame" data-tip="Next frame (→)"><i data-icon="next"></i></button>
             <input class="scrub" type="range" id="scrub" min="0" max="0" value="0" aria-label="Frame">
             <span class="readout" id="readout"></span>
@@ -249,6 +249,7 @@
           </div>
           <div class="panel-sec">
             <p class="hint"><i data-icon="info" class="sm" style="vertical-align:-3px"></i> Every frame carries its date and the imagery credit, as the data licences require.</p>
+            <h3 id="exports-head" hidden>Your files</h3>
             <ul class="exports" id="exports"></ul>
           </div>
         </div>
@@ -271,6 +272,12 @@
           </div>
         </div>
         <div class="export-actions">
+          <div class="ready" id="ready" hidden>
+            <i data-icon="check"></i>
+            <div class="ready-text"><b id="ready-title"></b><span id="ready-name"></span></div>
+            <button class="icon-btn" id="ready-close" type="button" aria-label="Hide this message" data-tip="Hide. The file stays under Your files"><i data-icon="x" class="sm"></i></button>
+            <a class="btn btn-primary btn-lg" id="ready-dl" aria-describedby="ready-title"><i data-icon="download"></i>Download <span class="ready-size" id="ready-size"></span></a>
+          </div>
           <div class="readout-line"><span id="export-summary"></span><b id="export-len"></b></div>
           <div class="bar" id="export-bar" hidden><i></i></div>
           <span class="hint" id="export-status" hidden></span>
