@@ -40,10 +40,10 @@ export class History {
       return `<div class="run-row" data-id="${r.id}">
         <a href="#studio/${r.id}" class="run-thumb" tabindex="-1" aria-hidden="true">${img}</a>
         <div><h3>${esc(r.title)}</h3><p class="meta">${esc(r.source)} · ${esc(span)}${esc(season)}${frames}</p><p class="meta">Made ${esc(made(r.created))}</p></div>
-        <span class="status ${r.status}" ${r.error ? `title="${esc(r.error)}"` : ''}>${esc(status)}</span>
+        <span class="status ${r.status}" ${r.error ? `data-tip="${esc(r.error)}"` : ''}>${esc(status)}</span>
         <div class="run-actions">
           <a class="btn" href="#studio/${r.id}">Open</a>
-          <button class="icon-btn" type="button" data-del="${r.id}" aria-label="Delete ${esc(r.title)}" title="Delete" ${r.status === 'running' ? 'disabled' : ''}>${icon('trash', 'sm')}</button>
+          <button class="icon-btn" type="button" data-del="${r.id}" aria-label="Delete ${esc(r.title)}" data-tip="Delete this timelapse" ${r.status === 'running' ? 'disabled' : ''}>${icon('trash', 'sm')}</button>
         </div>
       </div>`;
     }).join('');

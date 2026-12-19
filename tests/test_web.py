@@ -1,9 +1,13 @@
+import re
+from pathlib import Path
+
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
 from satlapse.geocode import Geocoder
 from satlapse.settings import Settings
+from satlapse.web import app as app_module
 from satlapse.web.app import create_app
 
 
@@ -127,3 +131,16 @@ def test_estimate_search_failure_is_502(tmp_path):
     assert r.status_code == 502
     assert "Could not search" in r.json()["detail"]
 
+
+
+def test_every_button_explains_itself():
+    static = Path(app_module.__file__).parent / "static"
+    page = (static / "index.html").read_text(encoding="utf-8")
+    sources = [page, *(p.read_text(encoding="utf-8") for p in (static / "js").glob("*.js"))]
+    assert not any(re.search(r'\btitle="', s) for s in sources)  # data-tip instead: also for keyboard users
+    icon_buttons = [b for s in sources for b in re.findall(r'<(?:button|a) class="(?:icon|tool)-btn".*?>', s, re.S)]
+    assert len(icon_buttons) > 10
+    for b in icon_buttons:
+        assert "aria-label=" in b and ("data-tip=" in b or 'aria-label="Close"' in b), b
+    for b in re.findall(r'<button class="help".*?>', page):
+        assert "aria-label=" in b and "data-help=" in b, b

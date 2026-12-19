@@ -22,14 +22,15 @@
       <span>satlapse</span>
     </a>
     <nav class="tabs" aria-label="Main">
-      <a href="#create" data-page="create"><i data-icon="map"></i><span>Create</span></a>
-      <a href="#studio" data-page="studio"><i data-icon="film"></i><span>Studio</span></a>
-      <a href="#places" data-page="places"><i data-icon="star"></i><span>Places</span></a>
-      <a href="#history" data-page="history"><i data-icon="clock"></i><span>History</span></a>
+      <a href="#create" data-page="create" aria-label="Create" data-tip="Pick a place and make a timelapse"><i data-icon="map"></i><span>Create</span></a>
+      <a href="#studio" data-page="studio" aria-label="Studio" data-tip="Watch, check and export a timelapse"><i data-icon="film"></i><span>Studio</span></a>
+      <a href="#places" data-page="places" aria-label="Places" data-tip="Places you saved for later"><i data-icon="star"></i><span>Places</span></a>
+      <a href="#history" data-page="history" aria-label="History" data-tip="Timelapses you made before"><i data-icon="clock"></i><span>History</span></a>
     </nav>
     <div class="top-right">
-      <a class="job-pill" id="job-pill" href="#studio" hidden><span class="dot"></span><span id="job-pill-text">Making timelapse</span></a>
-      <button class="icon-btn" id="about-btn" aria-label="About and credits"><i data-icon="info"></i></button>
+      <a class="job-pill" id="job-pill" href="#studio" data-tip="Show the progress in the Studio" hidden><span class="dot"></span><span id="job-pill-text">Making timelapse</span></a>
+      <button class="icon-btn" id="guide-btn" aria-label="How it works" data-tip="How it works"><i data-icon="help"></i></button>
+      <button class="icon-btn" id="about-btn" aria-label="About and credits" data-tip="About and credits"><i data-icon="info"></i></button>
     </div>
   </header>
 
@@ -42,14 +43,14 @@
             <h2><span class="step">1</span>Place</h2>
             <div class="place-row">
               <label class="sr-only" for="place-name">Place name</label>
-              <input class="field place-name" id="place-name" autocomplete="off" maxlength="120">
-              <button class="icon-btn" id="star" aria-pressed="false" aria-label="Save to places" title="Save to places"><i data-icon="star"></i></button>
+              <input class="field place-name" id="place-name" autocomplete="off" maxlength="120" placeholder="Name this place" data-tip="Used as the video's title and file name">
+              <button class="icon-btn" id="star" aria-pressed="false" aria-label="Save to places" data-tip="Save to places"><i data-icon="star"></i></button>
             </div>
             <p class="hint" id="place-hint"></p>
           </div>
 
           <div class="sec">
-            <h2><span class="step">2</span>Satellite</h2>
+            <h2><span class="step">2</span>Satellite <button class="help" type="button" aria-expanded="false" aria-label="Which satellite should I pick?" data-help="Sentinel-2: the sharpest. One pixel is 10 metres, so you can see streets and larger buildings. Best for the last year or two.&#10;Landsat: one pixel is 30 metres, but it goes back to 1984. Best for watching a city, coast or lake change over decades.&#10;Neither can show people or cars.">?</button></h2>
             <div class="choices" id="sources" role="radiogroup" aria-label="Satellite"></div>
           </div>
 
@@ -62,11 +63,11 @@
             </div>
             <div class="sub-h">Season <span id="season-label">All year</span></div>
             <div class="months" id="months" role="group" aria-label="Months to include"></div>
-            <p class="hint">Pick months to keep one season only, e.g. the dry months for clearer skies and comparable colours. None picked = all year.</p>
+            <p class="hint">None picked = all year. Picking only the dry months gives clearer skies and steadier colours.</p>
           </div>
 
           <div class="sec">
-            <h2><span class="step">4</span>Frames</h2>
+            <h2><span class="step">4</span>Frames <button class="help" type="button" aria-expanded="false" aria-label="Which frames should I pick?" data-help="A frame is one picture in the video.&#10;Every clear pass: one frame for each cloud-free day. Shows the most, but light and colours can flicker.&#10;One per month or year: the clearest images are combined into one clean frame. Smoother, and best for long time spans.">?</button></h2>
             <div class="choices" id="modes" role="radiogroup" aria-label="Frames"></div>
           </div>
 
@@ -79,7 +80,7 @@
           <details class="sec adv">
             <summary>Advanced <i data-icon="chevron"></i></summary>
             <div class="adv-body">
-              <div class="field-label">Cloud check
+              <div class="field-label" role="group">Cloud check
                 <div class="seg full" id="strict" role="group" aria-label="Cloud check">
                   <button type="button" data-v="relaxed" aria-pressed="false">Relaxed</button>
                   <button type="button" data-v="balanced" aria-pressed="true">Balanced</button>
@@ -95,18 +96,18 @@
 
         <div class="side-foot">
           <div class="estimate" id="estimate" aria-live="polite">
-            <div class="est-head"><b>Preview</b><span class="est-status" id="est-status"></span></div>
+            <div class="est-head"><b>Preview <button class="help" type="button" aria-expanded="false" aria-label="What do these numbers mean?" data-help="What you would get with these settings, before anything is downloaded.&#10;Passes: how often the satellite photographed this box.&#10;Clear frames: about how many of those are free of cloud and end up in the video.&#10;Download: images still to fetch. They are kept, so the next run here is quicker.">?</button></b><span class="est-status" id="est-status"></span></div>
             <div class="est-stats">
-              <div><b id="est-passes">–</b><span>passes</span></div>
-              <div><b id="est-frames">–</b><span id="est-frames-l">clear frames</span></div>
-              <div><b id="est-size">–</b><span>download</span></div>
-              <div><b id="est-time">–</b><span>time</span></div>
+              <div data-tip="How often the satellite photographed this box"><b id="est-passes">–</b><span>passes</span></div>
+              <div data-tip="About how many frames the video will have"><b id="est-frames">–</b><span id="est-frames-l">clear frames</span></div>
+              <div data-tip="Images still to fetch. They are kept for next time"><b id="est-size">–</b><span>download</span></div>
+              <div data-tip="About how long it takes to make"><b id="est-time">–</b><span>time</span></div>
             </div>
             <div class="est-chart" id="est-chart" aria-hidden="true"></div>
             <div class="est-axis" aria-hidden="true"><span id="ax-a"></span><span class="est-legend"><span><i style="background:var(--accent)"></i>clear</span><span><i style="background:var(--line-3)"></i>cloudy</span></span><span id="ax-b"></span></div>
             <ul class="est-warn" id="est-warn"></ul>
           </div>
-          <button class="btn btn-primary btn-lg" id="make" disabled><i data-icon="sparkle"></i>Make timelapse</button>
+          <span class="tip-wrap" id="make-tip"><button class="btn btn-primary btn-lg" id="make" disabled><i data-icon="sparkle"></i>Make timelapse</button></span>
         </div>
       </aside>
 
@@ -117,21 +118,21 @@
             <i data-icon="search"></i>
             <label class="sr-only" for="q">Search for a place</label>
             <input id="q" placeholder="Search a place, address or coordinates" enterkeyhint="search" maxlength="200">
-            <button class="icon-btn" type="submit" aria-label="Search"><i data-icon="arrow"></i></button>
+            <button class="icon-btn" type="submit" aria-label="Search" data-tip="Search"><i data-icon="arrow"></i></button>
           </div>
           <ul class="results" id="results" hidden></ul>
         </form>
         <div class="map-tools">
           <div class="seg" id="aspect" role="group" aria-label="Video shape"></div>
-          <button class="tool-btn" id="fit" type="button" aria-label="Zoom to the box" title="Zoom to the box"><i data-icon="target"></i></button>
+          <button class="tool-btn" id="fit" type="button" aria-label="Zoom to the box" data-tip="Zoom to the box"><i data-icon="target"></i></button>
         </div>
         <div class="seg basemap" id="basemap" role="group" aria-label="Map style">
-          <button type="button" data-v="streets" aria-pressed="true">Streets</button>
-          <button type="button" data-v="satellite" aria-pressed="false">Satellite</button>
+          <button type="button" data-v="streets" aria-pressed="true" data-tip="Dark street map">Streets</button>
+          <button type="button" data-v="satellite" aria-pressed="false" data-tip="A 2016 satellite picture, only to help you find your way. Your video uses the dates you pick">Satellite</button>
         </div>
         <div class="map-zoom">
-          <button type="button" id="zin" aria-label="Zoom in"><i data-icon="plus"></i></button>
-          <button type="button" id="zout" aria-label="Zoom out"><i data-icon="minus"></i></button>
+          <button type="button" id="zin" aria-label="Zoom in" data-tip="Zoom in"><i data-icon="plus"></i></button>
+          <button type="button" id="zout" aria-label="Zoom out" data-tip="Zoom out"><i data-icon="minus"></i></button>
         </div>
       </div>
     </section>
@@ -147,14 +148,14 @@
 
       <div class="studio-main" id="studio-main" hidden>
         <div class="studio-bar">
-          <a class="btn btn-ghost" href="#create"><i data-icon="back"></i>Map</a>
+          <a class="btn btn-ghost" href="#create" data-tip="Back to the map"><i data-icon="back"></i>Map</a>
           <div class="studio-title"><h1 id="run-title"></h1><p id="run-sub"></p></div>
           <label class="inline-select" id="view-pick"><span>Show as</span>
             <select class="field" id="run-view" aria-label="Show as"></select>
           </label>
           <div class="seg" id="mode-seg" role="group" aria-label="Player mode">
-            <button type="button" data-v="play" aria-pressed="true"><i data-icon="play" class="sm"></i>Play</button>
-            <button type="button" data-v="compare" aria-pressed="false"><i data-icon="compare"></i>Compare</button>
+            <button type="button" data-v="play" aria-pressed="true" data-tip="Watch the timelapse"><i data-icon="play" class="sm"></i>Play</button>
+            <button type="button" data-v="compare" aria-pressed="false" data-tip="Slide between two dates"><i data-icon="compare"></i>Compare</button>
           </div>
         </div>
 
@@ -173,22 +174,22 @@
               </div>
             </div>
             <div class="progress-card" id="progress" hidden>
-              <div class="progress-top"><b id="prog-title">Making your timelapse</b><button class="btn btn-ghost btn-danger" id="cancel" type="button">Cancel</button></div>
+              <div class="progress-top"><b id="prog-title">Making your timelapse</b><button class="btn btn-ghost btn-danger" id="cancel" type="button" data-tip="Stop. Imagery downloaded so far is kept">Cancel</button></div>
               <div class="bar"><i id="prog-bar"></i></div>
               <ul class="stages" id="stages"></ul>
             </div>
             <div class="failed-card" id="failed" hidden></div>
           </div>
           <div class="controls" id="controls">
-            <button class="icon-btn" id="prev" type="button" aria-label="Previous frame"><i data-icon="prev"></i></button>
-            <button class="play" id="play" type="button" aria-label="Play"><i data-icon="play" class="fill"></i></button>
-            <button class="icon-btn" id="next" type="button" aria-label="Next frame"><i data-icon="next"></i></button>
+            <button class="icon-btn" id="prev" type="button" aria-label="Previous frame" data-tip="Previous frame (←)"><i data-icon="prev"></i></button>
+            <button class="play" id="play" type="button" aria-label="Play" data-tip="Play or pause (Space)"><i data-icon="play" class="fill"></i></button>
+            <button class="icon-btn" id="next" type="button" aria-label="Next frame" data-tip="Next frame (→)"><i data-icon="next"></i></button>
             <input class="scrub" type="range" id="scrub" min="0" max="0" value="0" aria-label="Frame">
             <span class="readout" id="readout"></span>
           </div>
           <div class="cmp-pickers" id="cmp-pickers" hidden>
             <label>Before <select class="field" id="cmp-sel-a"></select></label>
-            <button class="icon-btn" id="swap" type="button" aria-label="Swap before and after" title="Swap"><i data-icon="swap"></i></button>
+            <button class="icon-btn" id="swap" type="button" aria-label="Swap before and after" data-tip="Swap before and after"><i data-icon="swap"></i></button>
             <label>After <select class="field" id="cmp-sel-b"></select></label>
           </div>
         </div>
@@ -196,11 +197,11 @@
         <div class="strip-wrap">
           <div class="strip-head">
             <div class="seg" id="strip-filter" role="group" aria-label="Show frames">
-              <button type="button" data-v="all" aria-pressed="true">All <span class="n" id="n-all"></span></button>
-              <button type="button" data-v="in" aria-pressed="false">In video <span class="n" id="n-in"></span></button>
-              <button type="button" data-v="out" aria-pressed="false">Left out <span class="n" id="n-out"></span></button>
+              <button type="button" data-v="all" aria-pressed="true" data-tip="Every frame that was made">All <span class="n" id="n-all"></span></button>
+              <button type="button" data-v="in" aria-pressed="false" data-tip="Only frames the video will use">In video <span class="n" id="n-in"></span></button>
+              <button type="button" data-v="out" aria-pressed="false" data-tip="Only frames the video will skip">Left out <span class="n" id="n-out"></span></button>
             </div>
-            <span class="hint">Tick or untick a frame to put it in or leave it out. Shortcuts: Space play, ← → step, X toggle.</span>
+            <span class="hint">Cloudy frames are left out for you. Use the ticks to change that.<span class="keys"> Keys: Space play, ← → step, X tick.</span></span>
           </div>
           <div class="strip" id="strip" aria-label="Frames"></div>
         </div>
@@ -209,19 +210,19 @@
       <aside class="studio-side" id="studio-side" hidden>
         <div class="side-tabs">
           <div class="seg full" id="side-tabs" role="tablist">
-            <button type="button" data-v="export" aria-pressed="true">Export</button>
-            <button type="button" data-v="details" aria-pressed="false">Details</button>
+            <button type="button" data-v="export" aria-pressed="true" data-tip="Save the video to share it">Export</button>
+            <button type="button" data-v="details" aria-pressed="false" data-tip="What you see, and why frames were left out">Details</button>
           </div>
         </div>
         <div class="side-body" id="tab-export">
           <div class="panel-sec">
             <h3>Format</h3>
             <div class="formats" id="formats">
-              <button class="fmt" type="button" data-v="mp4" aria-pressed="true"><b>MP4</b><span>Best for sharing</span></button>
-              <button class="fmt" type="button" data-v="webp" aria-pressed="false"><b>WebP</b><span>Small, loops in chats</span></button>
-              <button class="fmt" type="button" data-v="gif" aria-pressed="false"><b>GIF</b><span>Works anywhere, big</span></button>
+              <button class="fmt" type="button" data-v="mp4" aria-pressed="true" data-tip="A normal video, for WhatsApp, YouTube and social media"><b>MP4</b><span>Best for sharing</span></button>
+              <button class="fmt" type="button" data-v="webp" aria-pressed="false" data-tip="A moving picture that loops by itself, for web pages and some chats"><b>WebP</b><span>Small, loops in chats</span></button>
+              <button class="fmt" type="button" data-v="gif" aria-pressed="false" data-tip="A moving picture that opens nearly everywhere, but with large files and fewer colours"><b>GIF</b><span>Works anywhere, big</span></button>
             </div>
-            <label class="field-label">Size
+            <label class="field-label" data-tip="Full HD looks best on big screens. HD makes a smaller file">Size
               <select class="field" id="size">
                 <option value="1080">Full HD</option>
                 <option value="720">HD</option>
@@ -232,15 +233,15 @@
           </div>
           <div class="panel-sec">
             <h3>Pace</h3>
-            <label class="field-label">
+            <label class="field-label" data-tip="Slower gives people time to read the dates">
               <span class="readout-line">Speed <b id="fps-out"></b></span>
               <input type="range" id="fps" min="1" max="12" value="4">
             </label>
-            <label class="switch">Smooth transitions <input type="checkbox" id="xfade"></label>
-            <label class="switch">Pause on the last frame <input type="checkbox" id="hold" checked></label>
+            <label class="switch" data-tip="Fade each frame into the next">Smooth transitions <input type="checkbox" id="xfade"></label>
+            <label class="switch" data-tip="Hold the last frame for a second before it starts again">Pause on the last frame <input type="checkbox" id="hold" checked></label>
           </div>
           <div class="panel-sec">
-            <label class="switch"><b style="font-weight:600">Title card</b><input type="checkbox" id="title-on"></label>
+            <label class="switch" data-tip="Start with the place and dates for a second and a half"><b style="font-weight:600">Title card</b><input type="checkbox" id="title-on"></label>
             <div id="title-fields" hidden style="display:grid;gap:8px">
               <label class="field-label">Title <input class="field" id="title-text" maxlength="80"></label>
               <label class="field-label">Subtitle <input class="field" id="title-sub" maxlength="120"></label>
@@ -273,8 +274,8 @@
           <div class="readout-line"><span id="export-summary"></span><b id="export-len"></b></div>
           <div class="bar" id="export-bar" hidden><i></i></div>
           <span class="hint" id="export-status" hidden></span>
-          <button class="btn btn-primary btn-lg" id="export" type="button"><i data-icon="download"></i><span id="export-label">Export MP4</span></button>
-          <button class="btn" id="zip" type="button"><i data-icon="archive"></i>Download frames (ZIP)</button>
+          <span class="tip-wrap" id="export-tip"><button class="btn btn-primary btn-lg" id="export" type="button"><i data-icon="download"></i><span id="export-label">Export MP4</span></button></span>
+          <button class="btn" id="zip" type="button" data-tip="Every frame in the video as a separate picture"><i data-icon="archive"></i>Save frames (ZIP)</button>
         </div>
       </aside>
     </section>
@@ -303,6 +304,22 @@
 </div>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<dialog id="guide" aria-labelledby="guide-title">
+  <div class="dlg-head"><h2 id="guide-title">How it works</h2><button class="icon-btn" id="guide-close" aria-label="Close"><i data-icon="x"></i></button></div>
+  <div class="dlg-body">
+    <p>satlapse turns free satellite images of any place into a timelapse video.</p>
+    <ol class="steps">
+      <li><i data-icon="map"></i><div><b>Frame a place</b><p>Search for it, then drag the blue box over what you want to film. Drag a corner to resize.</p></div></li>
+      <li><i data-icon="clock"></i><div><b>Pick a satellite and dates</b><p>Sentinel-2 for detail in recent years. Landsat for change since 1984.</p></div></li>
+      <li><i data-icon="sparkle"></i><div><b>Make the timelapse</b><p>Cloudy days are left out for you. The preview shows how long it will take.</p></div></li>
+      <li><i data-icon="download"></i><div><b>Check and export</b><p>Untick frames you don’t like, then save a video to share.</p></div></li>
+    </ol>
+    <p class="explain"><i data-icon="info"></i><span><b>What you will see:</b> towns, streets, fields, rivers and large buildings. Satellites fly too high to show people or cars.</span></p>
+    <p class="hint">Look for the <span class="help" aria-hidden="true">?</span> buttons<span class="if-mouse">, or rest the mouse on a button to see what it does</span>.</p>
+    <button class="btn btn-primary btn-lg" id="guide-ok" autofocus>Get started</button>
+  </div>
+</dialog>
 
 <dialog id="about">
   <div class="dlg-head"><h2>About satlapse <span class="tag" id="version"></span></h2><button class="icon-btn" id="about-close" aria-label="Close"><i data-icon="x"></i></button></div>

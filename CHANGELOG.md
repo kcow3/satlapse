@@ -15,6 +15,8 @@ The first release.
 - **Before/after compare** between any two frames.
 - **Export** as MP4, WebP, GIF or a ZIP of frames, with an optional title card, smooth
   transitions and speed control. Every frame carries its date and the imagery credit.
+- **Help where you need it:** a short guide on the first visit, "?" buttons that explain the choices,
+  and a hint on every button.
 - **Command line:** `satlapse estimate` and `satlapse run`.
 
 Known limits:

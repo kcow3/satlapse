@@ -3,6 +3,7 @@
 import { api } from './api.js';
 import { CreatePage } from './create.js';
 import { Estimate } from './estimate.js';
+import { initGuide, initHints } from './hints.js';
 import { History } from './history.js';
 import { Jobs } from './jobs.js';
 import { Places } from './places.js';
@@ -40,6 +41,8 @@ class App {
     $('#about-close').onclick = () => $('#about').close();
     window.addEventListener('hashchange', () => this.route());
     this.route();
+    initHints();
+    initGuide();
   }
 
   route() {

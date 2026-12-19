@@ -77,7 +77,7 @@ export class Estimate {
 
     const b = has ? r.buckets : [];
     const max = Math.max(1, ...b.map((x) => x.clear + x.cloudy));
-    $('#est-chart').innerHTML = b.map((x) => `<i title="${esc(x.label)}: ${x.clear} clear, ${x.cloudy} cloudy"><b style="height:${(x.clear / max) * 100}%"></b><em style="height:${(x.cloudy / max) * 100}%"></em></i>`).join('');
+    $('#est-chart').innerHTML = b.map((x) => `<i data-tip="${esc(x.label)}: ${x.clear} clear, ${x.cloudy} cloudy"><b style="height:${(x.clear / max) * 100}%"></b><em style="height:${(x.cloudy / max) * 100}%"></em></i>`).join('');
     $('#ax-a').textContent = b[0]?.label || '';
     $('#ax-b').textContent = b.length > 1 ? b[b.length - 1].label : '';
 
@@ -91,7 +91,9 @@ export class Estimate {
     const busy = this.app.jobs?.running;
     const b = $('#make');
     b.disabled = !this.app.config.features.imagery || !this.ready || busy;
-    b.title = busy ? 'A timelapse is being made. Wait for it, or cancel it in the Studio.' : '';
+    // on the wrapper, because a disabled button gets no mouse events
+    $('#make-tip').dataset.tip = busy ? 'Another job is running. Wait for it, or cancel it in the Studio'
+      : this.ready ? 'Download the images and make the video frames. You can check them before you export' : ''; // the notes above the button say what to change
   }
 
   /** What is already downloaded. Blends use only the clearest passes of each period. */

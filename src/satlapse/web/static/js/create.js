@@ -70,6 +70,7 @@ export class CreatePage {
   init() {
     this._renderSources();
     this._renderModes();
+    $$('#strict button').forEach((b) => { b.dataset.tip = STRICT_HINTS[b.dataset.v]; });
     this._renderViews();
     this._renderMonths();
     this._renderAspect();
@@ -131,7 +132,7 @@ export class CreatePage {
   _renderViews() {
     $('#views').innerHTML = this.cfg.views.map((v) => {
       const bg = v.legend ? `linear-gradient(90deg,${v.legend.stops.join(',')})` : SWATCH[v.key] || 'var(--raised-2)';
-      return `<button type="button" class="view-card" data-v="${v.key}" aria-pressed="false"><span class="swatch" style="background:${bg}" aria-hidden="true"></span><span>${esc(v.name)}</span></button>`;
+      return `<button type="button" class="view-card" data-v="${v.key}" aria-pressed="false" data-tip="${esc(v.explain.match(/<b>(.*?)<\/b>/)?.[1] || '')}"><span class="swatch" style="background:${bg}" aria-hidden="true"></span><span>${esc(v.name)}</span></button>`;
     }).join('');
   }
 
@@ -148,7 +149,7 @@ export class CreatePage {
   }
 
   _renderMonths() {
-    $('#months').innerHTML = MONTHS.map((m, i) => `<button type="button" data-m="${i + 1}" aria-pressed="false" aria-label="${m}" title="${m}">${m[0]}</button>`).join('');
+    $('#months').innerHTML = MONTHS.map((m, i) => `<button type="button" data-m="${i + 1}" aria-pressed="false" aria-label="${m}" data-tip="${m}">${m[0]}</button>`).join('');
   }
 
   _syncMonths() {
@@ -158,8 +159,8 @@ export class CreatePage {
 
   _renderAspect() {
     const glyph = { '16:9': [16, 9], '1:1': [11, 11], '9:16': [8, 14] };
-    const tip = { '16:9': 'Landscape: YouTube, screens', '1:1': 'Square: feeds', '9:16': 'Portrait: stories, reels' };
-    $('#aspect').innerHTML = Object.keys(ASPECTS).map((k) => `<button type="button" data-v="${k}" aria-pressed="false" title="${tip[k]}"><span class="ar-glyph" style="width:${glyph[k][0]}px;height:${glyph[k][1]}px"></span>${k}</button>`).join('');
+    const tip = { '16:9': 'Wide video, for YouTube and screens', '1:1': 'Square video, for social feeds', '9:16': 'Tall video, for stories and reels' };
+    $('#aspect').innerHTML = Object.keys(ASPECTS).map((k) => `<button type="button" data-v="${k}" aria-pressed="false" data-tip="${tip[k]}"><span class="ar-glyph" style="width:${glyph[k][0]}px;height:${glyph[k][1]}px"></span>${k}</button>`).join('');
   }
 
   _syncAspect() {

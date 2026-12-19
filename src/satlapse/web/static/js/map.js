@@ -80,7 +80,7 @@ export class AreaMap {
     this.corners = ['nw', 'ne', 'se', 'sw'].map((c) => {
       const el = document.createElement('div');
       el.className = `handle ${c === 'nw' || c === 'se' ? 'nwse' : 'nesw'}`;
-      el.title = 'Drag to resize';
+      el.dataset.tip = 'Drag to resize';
       const mk = new maplibregl.Marker({ element: el, draggable: true }).setLngLat([0, 0]).addTo(m);
       mk.on('drag', () => {
         const a = this.opts.area();
@@ -96,7 +96,7 @@ export class AreaMap {
     });
     const cel = document.createElement('div');
     cel.className = 'center-dot';
-    cel.title = 'Drag to move';
+    cel.dataset.tip = 'Drag to move';
     this.center = new maplibregl.Marker({ element: cel, draggable: true }).setLngLat([0, 0]).addTo(m);
     this.center.on('drag', () => {
       const a = this.opts.area();

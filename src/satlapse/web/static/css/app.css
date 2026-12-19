@@ -477,7 +477,8 @@ dialog::backdrop { background: rgba(0, 0, 0, .6); }
   .side { border-right: 0; border-top: 1px solid var(--line); }
   .side-scroll { overflow: visible; }
   .side-foot { position: sticky; bottom: 0; box-shadow: 0 -10px 24px rgba(0, 0, 0, .5); padding: 10px 14px 12px; gap: 10px; }
-  .side-foot .est-chart, .side-foot .est-axis, .side-foot .est-head { display: none; }
+  .side-foot .est-chart, .side-foot .est-axis { display: none; }
+  .side-foot .estimate { gap: 6px; }
   .est-stats div { padding: 5px 7px; }
   .est-stats b { font-size: 14px; }
   .map-tools { top: 70px; right: 10px; }
@@ -493,7 +494,8 @@ dialog::backdrop { background: rgba(0, 0, 0, .6); }
   .side-body { overflow: visible; }
   .controls .readout { min-width: 0; }
   .controls .readout .rd-date { display: none; }
-  .strip-head .hint { display: none; }
+  .strip-head .hint { margin-left: 0; }
+  .strip-head .keys { display: none; }
 
   .run-row { grid-template-columns: 88px 1fr; }
   .run-row canvas { width: 88px; }
@@ -555,3 +557,21 @@ dialog::backdrop { background: rgba(0, 0, 0, .6); }
 }
 .strip.narrow .t-label { flex-direction: column; gap: 0; }
 .strip.narrow .t-label em { min-height: 1.5em; }
+
+/* ---------- Hints and the guide ---------- */
+
+.bubble { position: fixed; inset: auto; margin: 0; z-index: 60; width: max-content; max-width: min(260px, calc(100vw - 16px)); padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line-3); background: #252b36; color: var(--text); box-shadow: var(--shadow); font: 12.5px/1.4 var(--font); pointer-events: none; opacity: 0; }
+.bubble.show { opacity: 1; transition: opacity .12s; }
+.bubble:not(.show) { display: none; }
+.bubble.long { display: grid; gap: 8px; max-width: min(330px, calc(100vw - 16px)); padding: 12px 14px; border-radius: var(--r); font-size: 13px; pointer-events: auto; }
+.bubble.long:not(.show) { display: none; }
+.help { display: inline-grid; place-items: center; position: relative; flex: none; width: 18px; height: 18px; padding: 0; border-radius: 50%; border: 1px solid var(--line-3); background: transparent; color: var(--muted); font: 600 11px/1 var(--font); vertical-align: 1px; }
+button.help::after { content: ""; position: absolute; inset: -9px; } /* easier to hit with a finger */
+button.help:hover, .help[aria-expanded="true"] { border-color: var(--accent); color: var(--accent); }
+.est-head .help { margin-left: 5px; }
+.bubble b { font-weight: 600; color: var(--accent-hi); }
+.tip-wrap { display: grid; }
+@media (hover: none) { .if-mouse { display: none; } }
+.steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.steps li { display: grid; grid-template-columns: 34px 1fr; gap: 12px; align-items: start; }
+.steps li > svg { box-sizing: border-box; width: 34px; height: 34px; padding: 8px; border-radius: 9px; background: var(--accent-soft); color: var(--accent); }

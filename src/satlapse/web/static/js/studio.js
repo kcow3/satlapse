@@ -257,8 +257,8 @@ export class Studio {
     sel.value = run.config.view;
     const busy = this.app.jobs.running;
     sel.disabled = this.live || run.status !== 'done' || busy;
-    $('#view-pick').title = this.live ? 'Choose another view once the timelapse is made'
-      : busy ? 'Wait for the current job to finish' : 'Redraws the frames from the downloaded imagery';
+    $('#view-pick').dataset.tip = this.live ? 'Choose another view once the timelapse is made'
+      : busy ? 'Wait for the current job to finish' : 'See plants, water or buildings more clearly. Nothing is downloaded again';
     const v = views.find((x) => x.key === run.config.view) || views[0];
     $('#run-view-name').textContent = `What you are looking at: ${v.name}`;
     $('#run-view-text').innerHTML = v.explain; // trusted text from the app's own config
@@ -330,7 +330,7 @@ export class Studio {
     $$('#mode-seg button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === this.mode));
     const btn = $('#mode-seg button[data-v=compare]');
     btn.disabled = !this._canCompare();
-    btn.title = btn.disabled ? 'Needs two frames in the video' : '';
+    btn.dataset.tip = btn.disabled ? 'Needs two frames in the video' : 'Slide between two dates';
     $('#cmp').hidden = !cmp;
     $('#player').hidden = cmp;
     $('#controls').hidden = cmp || !this.frames.length;
@@ -702,8 +702,8 @@ export class Studio {
         const i = this.frames.indexOf(f);
         const label = `${longDate(f)}: ${f.include ? 'in the video' : 'left out'}. ${f.reason}`;
         return `<div class="thumb${f.include ? '' : ' out'}" data-i="${i}" style="width:${w}px">
-          <button class="thumb-hit" type="button" aria-label="${esc(label)}" title="${esc(f.reason)}"><img src="${this.url(f, 'thumb')}" alt="" loading="lazy" decoding="async"><span class="t-label"><span>${esc(shortDate(f))}</span><em>${esc(this.why(f))}</em></span></button>
-          <button class="inc" type="button" ${this.live ? 'hidden' : ''} aria-pressed="${f.include}" aria-label="${f.include ? 'Leave out' : 'Put back'} ${esc(shortDate(f))}" title="${f.include ? 'In the video. Click to leave it out' : `Left out: ${esc(f.reason)}. Click to put it back`}">${icon(f.include ? 'check' : 'x', 'sm')}</button>
+          <button class="thumb-hit" type="button" aria-label="${esc(label)}" data-tip="${esc(f.reason)}"><img src="${this.url(f, 'thumb')}" alt="" loading="lazy" decoding="async"><span class="t-label"><span>${esc(shortDate(f))}</span><em>${esc(this.why(f))}</em></span></button>
+          <button class="inc" type="button" ${this.live ? 'hidden' : ''} aria-pressed="${f.include}" aria-label="${f.include ? 'Leave out' : 'Put back'} ${esc(shortDate(f))}" data-tip="${f.include ? 'In the video. Click to leave it out' : `Left out: ${esc(f.reason)}. Click to put it back`}">${icon(f.include ? 'check' : 'x', 'sm')}</button>
         </div>`;
       }).join('');
     }
@@ -847,6 +847,8 @@ export class Studio {
     if (!this.exporting) {
       $('#export-label').textContent = `Export ${FORMAT_NAMES[this.settings.format]}`;
       $('#export').disabled = !n || busy || this.app.jobs.running;
+      $('#export-tip').dataset.tip = this.app.jobs.running ? 'Wait for the current job to finish'
+        : !n ? 'No frames are in the video. Tick at least one' : 'Make the file. You can then download it';
       $('#zip').disabled = !n || busy || this.app.jobs.running;
     }
     const sizes = { 1080: 'Full HD', 720: 'HD', orig: 'Original pixels' };
@@ -936,6 +938,7 @@ export class Studio {
     $('#export-status').hidden = !on;
     $('#export-status').textContent = text;
     $('i', $('#export-bar')).style.width = `${percent}%`;
+    if (on) $('#export-tip').dataset.tip = 'Stop this export';
     $('#export-label').textContent = on ? 'Cancel export' : `Export ${FORMAT_NAMES[this.settings.format]}`;
     $('#export').classList.toggle('btn-primary', !on);
     $('#zip').disabled = on;
@@ -955,9 +958,9 @@ export class Studio {
     const list = this.run?.exports || [];
     $('#exports').innerHTML = list.map((x) => {
       const kind = x.name.split('.').pop();
-      return `<li>${icon(kind === 'zip' ? 'archive' : 'film', 'sm')}<span class="x-name" title="${esc(x.name)}">${esc(x.name)}</span><span class="x-size">${FORMAT_NAMES[kind] || kind} · ${fmtBytes(x.bytes)}</span>
-        <a class="icon-btn" href="${x.url}?download=1" aria-label="Download ${esc(x.name)}" title="Download">${icon('download', 'sm')}</a>
-        <button class="icon-btn" type="button" data-del="${esc(x.name)}" aria-label="Delete ${esc(x.name)}" title="Delete">${icon('trash', 'sm')}</button></li>`;
+      return `<li>${icon(kind === 'zip' ? 'archive' : 'film', 'sm')}<span class="x-name" data-tip="${esc(x.name)}">${esc(x.name)}</span><span class="x-size">${FORMAT_NAMES[kind] || kind} · ${fmtBytes(x.bytes)}</span>
+        <a class="icon-btn" href="${x.url}?download=1" aria-label="Download ${esc(x.name)}" data-tip="Download">${icon('download', 'sm')}</a>
+        <button class="icon-btn" type="button" data-del="${esc(x.name)}" aria-label="Delete ${esc(x.name)}" data-tip="Delete this file">${icon('trash', 'sm')}</button></li>`;
     }).join('');
   }
 

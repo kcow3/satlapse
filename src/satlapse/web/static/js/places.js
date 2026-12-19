@@ -33,7 +33,7 @@ export class Places {
     const b = $('#star');
     b.setAttribute('aria-pressed', on);
     b.setAttribute('aria-label', on ? 'Remove from saved places' : 'Save to places');
-    b.title = on ? 'Saved. Click to remove' : 'Save to places';
+    b.dataset.tip = on ? 'Saved. Click to remove' : 'Save this box and its settings to Places';
   }
 
   async persist(next, okMsg, undo) {
@@ -81,7 +81,7 @@ export class Places {
           <div><h3>${esc(p.name)}</h3><p class="meta">${fmtKm(p.area.width_km)} × ${fmtKm(heightKm(p.area))} km · ${p.area.aspect} · ${esc(srcName[p.source] || p.source)} · ${esc(modeName[p.mode] || p.mode)}</p></div>
           <div class="c-actions">
             <button class="btn" type="button" data-open="${i}">${icon('map', 'sm')}Open</button>
-            <button class="icon-btn" type="button" data-del="${i}" aria-label="Remove ${esc(p.name)}" title="Remove">${icon('trash', 'sm')}</button>
+            <button class="icon-btn" type="button" data-del="${i}" aria-label="Remove ${esc(p.name)}" data-tip="Remove from saved places">${icon('trash', 'sm')}</button>
           </div>
         </div>
       </article>`;
