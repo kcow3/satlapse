@@ -55,6 +55,7 @@ class Pass:
     platform: str  # e.g. "Sentinel-2A"
     scene_cloud: float  # cloud cover of the whole scene(s), percent, from the catalogue
     items: tuple[Any, ...] = field(default=(), compare=False, repr=False)  # what the source needs to load it
+    gaps: bool = False  # the sensor leaves holes in every image (Landsat 7 since 2003)
 
     @property
     def date(self) -> date:

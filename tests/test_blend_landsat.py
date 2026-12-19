@@ -196,3 +196,18 @@ def test_blends_download_only_the_clearest_passes_of_each_period():
     passes.append(make_pass("2025-02-01", cloud=90))
     chosen = blend.select(passes, "monthly", per_period=2)
     assert [p.id for p in chosen] == ["20250105-S2A", "20250112-S2A", "20250201-S2A"]
+
+
+def test_blends_leave_out_striped_passes_when_enough_whole_ones_are_clear():
+    def item(day, platform, cloud):
+        return SimpleNamespace(datetime=datetime(2015, 1, day, 8, 0, tzinfo=UTC),
+                               properties={"platform": platform, "eo:cloud_cover": cloud})
+    striped_ = [item(1, "landsat-7", 0), item(17, "landsat-7", 0)]
+    whole = [item(2, "landsat-8", 5), item(9, "landsat-8", 10), item(18, "landsat-8", 25)]
+
+    def used(items):
+        return [p.platform for p in blend.select(group_passes(items), "yearly")]
+    assert used(striped_ + whole) == ["Landsat 8"] * 3
+    assert used(striped_ + whole[:2]).count("Landsat 7") == 2  # too few whole passes: stripes help fill in
+    cloudy = item(18, "landsat-8", 60)
+    assert "Landsat 7" in used([*striped_, *whole[:2], cloudy])

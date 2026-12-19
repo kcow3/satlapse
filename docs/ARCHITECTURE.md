@@ -224,5 +224,6 @@ Checked 2026-12-17 (PyPI / npm metadata, wheel contents). Exact versions are pin
 | 2026-12-18 | Plant health and Built-up show water as neutral dark grey (NDWI > 0.05): their indices would call it "bare" or "plants" |
 | 2026-12-19 | The API checks `Host` and `Origin`, so other websites open in the same browser cannot read from it or send it commands |
 | 2026-12-19 | Files are swapped with a short retry: Windows refuses while a browser download or antivirus has the old file open |
+| 2026-12-19 | Blends leave out striped Landsat 7 passes when the period has at least 3 clear passes without gaps: mixed in, the stripes show on water |
 | 2026-12-18 | Before/after compare is a swipe between two frames in the browser; it needs no new files |
 | 2026-12-17 | Python 3.14, and uv prefers an installed python.org Python: Windows Smart App Control blocks the unsigned `python.exe` from uv's own Python downloads |

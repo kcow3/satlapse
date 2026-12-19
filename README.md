@@ -36,7 +36,9 @@ cd satlapse
 uv run satlapse
 ```
 
-Your browser opens at <http://127.0.0.1:8000>. Stop the app with `Ctrl+C`.
+The first start downloads about 275 MB of Python packages, so give it a few minutes;
+after that it starts in seconds. Your browser opens at <http://127.0.0.1:8000>. Stop the
+app with `Ctrl+C`. To update it later, run `git pull` and start it again.
 
 - If port 8000 is in use, try `uv run satlapse --port 8001`.
 - Use `--no-browser` to keep the browser from opening by itself.
@@ -190,7 +192,7 @@ uv run python -m pytest
 | M4 | Runs in the app: progress, frame review, player, export | done |
 | M5 | Landsat, season filter, monthly and yearly blends | done |
 | M6 | Views with explanations, before/after compare | done |
-| M7 | Share polish and first release | next |
+| M7 | Share polish and first release | done |
 
 ## Credits and attribution
 

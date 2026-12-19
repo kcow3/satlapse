@@ -1,0 +1,25 @@
+# Changelog
+
+## 0.1.0 (2026-12-19)
+
+The first release.
+
+- **Make timelapses of any place** from free imagery: Sentinel-2 (10 m, 2017 to today) or
+  Landsat (30 m, 1984 to today). No account or key is needed.
+- **Preview before you download:** passes found, likely clear frames, download size and time.
+- **Cloud screening and frame review:** keep or drop any frame by hand, and see why each one
+  was left out.
+- **Monthly and yearly blends** that combine clear pixels into one picture, and a season filter.
+- **Five views:** natural colour, infrared, plant health, water and built-up, each with a
+  plain-language explanation.
+- **Before/after compare** between any two frames.
+- **Export** as MP4, WebP, GIF or a ZIP of frames, with an optional title card, smooth
+  transitions and speed control. Every frame carries its date and the imagery credit.
+- **Command line:** `satlapse estimate` and `satlapse run`.
+
+Known limits:
+
+- Tested on Windows 11 only. macOS and Linux should work.
+- A pixel is 10 m (Sentinel-2) or 30 m (Landsat), so single houses and streets look soft.
+- The cloud check does not catch thin haze. Untick hazy frames by hand.
+- The Built-up view also shows dry, bare ground as red.

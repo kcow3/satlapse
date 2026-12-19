@@ -114,6 +114,7 @@ main { min-height: 0; }
 .btn:hover { background: var(--raised-2); border-color: var(--line-3); }
 .btn-primary { background: var(--accent); border-color: transparent; color: var(--accent-ink); font-weight: 600; }
 .btn-primary:hover { background: var(--accent-hi); border-color: transparent; }
+.btn:disabled { color: var(--faint); cursor: not-allowed; }
 .btn-primary:disabled { background: var(--raised-2); color: var(--faint); cursor: not-allowed; }
 .btn-ghost { background: transparent; border-color: transparent; color: var(--muted); }
 .btn-ghost:hover { background: var(--raised); color: var(--text); border-color: transparent; }

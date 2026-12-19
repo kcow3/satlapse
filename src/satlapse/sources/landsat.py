@@ -13,6 +13,7 @@ fill the stripes from other passes.
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 from datetime import UTC, date
 from statistics import mean
 
@@ -77,14 +78,15 @@ def group_passes(items: list) -> list[Pass]:
     for (day, short), group in sorted(groups.items()):
         group.sort(key=lambda i: i.properties.get("eo:cloud_cover", 100.0))
         clouds = [float(i.properties["eo:cloud_cover"]) for i in group if i.properties.get("eo:cloud_cover") is not None]
-        passes.append(Pass(
+        p = Pass(
             id=f"{day:%Y%m%d}-{short}",
             source=LANDSAT.key,
             acquired=min(i.datetime.astimezone(UTC) for i in group),
             platform=platform_name(group[0].properties.get("platform"))[0],
             scene_cloud=round(mean(clouds), 2) if clouds else 0.0,
             items=tuple(("pc", i) for i in group),
-        ))
+        )
+        passes.append(replace(p, gaps=striped(p)))
     return passes
 
 

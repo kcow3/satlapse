@@ -33,6 +33,8 @@ from satlapse.sources.base import BANDS, CIRRUS, CLOUD_HIGH, CLOUD_MEDIUM, NO_DA
 
 MAX_PASSES = 16
 DOWNLOAD_PER_PERIOD = 8
+ENOUGH_WHOLE = 3  # with this many clear passes without gaps, passes with gaps are not needed
+WHOLE_MAX_CLOUD = 30.0  # percent of the scene, from the catalogue
 FALSE_FLAG_PASSES = 3
 FALSE_FLAG_MAX_BLUE = 2000  # reflectance x 10 000; thick cloud is far brighter in blue
 FLAGS = (CLOUD_MEDIUM, CLOUD_HIGH, CIRRUS)  # cloud and cloud-edge flags that may be false
@@ -62,9 +64,16 @@ def group(passes: list[Pass], mode: str) -> list[tuple[Period, list[Pass]]]:
 
 
 def select(passes: list[Pass], mode: str, per_period: int = DOWNLOAD_PER_PERIOD) -> list[Pass]:
-    """The passes worth downloading for a blend: the clearest few of each period, oldest first."""
+    """The passes worth downloading for a blend: the clearest few of each period, oldest first.
+
+    Passes with gaps (Landsat 7 since 2003) fill in only where the period has too few clear passes
+    without them: mixed in, their stripes show wherever satellites differ a little, such as on water.
+    """
     chosen = []
     for _, group_ in group(passes, mode):
+        whole = [p for p in group_ if not p.gaps]
+        if sum(p.scene_cloud <= WHOLE_MAX_CLOUD for p in whole) >= ENOUGH_WHOLE:
+            group_ = whole
         chosen += sorted(group_, key=lambda p: p.scene_cloud)[:per_period]
     return sorted(chosen, key=lambda p: (p.acquired, p.id))
 
