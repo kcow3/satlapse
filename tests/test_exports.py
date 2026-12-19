@@ -104,6 +104,9 @@ def test_animations(tmp_path, fmt):
 def test_cancel_leaves_nothing(tmp_path):
     with pytest.raises(Cancelled):
         exporters.write_webp(_stream(), tmp_path / "a.webp", lambda n: None, lambda: True)
+    calls = iter([False, True])
+    with pytest.raises(Cancelled):  # after the first picture is on disk
+        exporters.write_pictures(_stream(), tmp_path / ".mp4", lambda n: None, lambda: next(calls))
     assert not list(tmp_path.iterdir())
 
 

@@ -22,7 +22,7 @@ from satlapse.area import MAX_LAT, MAX_SIDE_KM, MIN_LAT, MIN_SIDE_KM
 from satlapse.cache import SceneCache
 from satlapse.catalog import Catalog
 from satlapse.files import replace
-from satlapse.geocode import GeocodeError, Geocoder
+from satlapse.geocode import BadCoordinates, GeocodeError, Geocoder
 from satlapse.jobs import Busy, JobRunner
 from satlapse.models import DEFAULT_PLACE, ExportConfig, RunConfig, readable_errors
 from satlapse.places import Place, PlaceStore
@@ -181,7 +181,7 @@ def create_app(settings: Settings | None = None, geocoder: Geocoder | None = Non
         try:
             return {"results": geo.search(q), "attribution": "Search by Nominatim, © OpenStreetMap contributors"}
         except GeocodeError as e:
-            return JSONResponse({"detail": str(e)}, status_code=502)
+            return _error(str(e), 400 if isinstance(e, BadCoordinates) else 502)
 
     @app.post("/api/estimate")
     def preview(run: RunConfig):
@@ -320,6 +320,16 @@ def create_app(settings: Settings | None = None, geocoder: Geocoder | None = Non
         replace(tmp, folder / name)
         shutil.rmtree(folder / ".mp4", ignore_errors=True)
         return {"exports": store.exports(run_id)}
+
+    @app.delete("/api/runs/{run_id}/pictures", status_code=204)
+    def drop_pictures(run_id: str):
+        """The browser gave up on an MP4: remove the pictures made for it."""
+        if load_run(run_id) is None:
+            return _error("This run no longer exists.", 404)
+        if running(run_id):
+            return _error(BUSY, 409)  # they may belong to the export being made now
+        shutil.rmtree(store.path(run_id) / "exports" / ".mp4", ignore_errors=True)
+        return Response(status_code=204)
 
     @app.delete("/api/runs/{run_id}/exports/{name}", status_code=204)
     def delete_export(run_id: str, name: str):

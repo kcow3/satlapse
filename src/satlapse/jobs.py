@@ -221,8 +221,10 @@ def export_work(store: RunStore, run_id: str, config: ExportConfig, ffmpeg: str 
             if not ffmpeg:
                 raise ExportError("FFmpeg was not found. Install it, or make the MP4 in the browser.")
             job.update(stage="encode", message="Encoding MP4 with FFmpeg")
-            exporters.write_mp4_ffmpeg(ffmpeg, work_dir, listing, exports / name)
-            _clear(work_dir)
+            try:
+                exporters.write_mp4_ffmpeg(ffmpeg, work_dir, listing, exports / name)
+            finally:
+                _clear(work_dir)
             return info
         base = f"/files/runs/{run_id}/exports/.mp4/"
         return {**info, "pictures": [{"url": base + n, "ms": ms} for n, ms in listing]}

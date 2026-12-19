@@ -29,7 +29,7 @@ export class Estimate {
     this.lastKey = key;
     clearTimeout(this.timer);
     this.seq++;
-    const errors = this.app.create.validateDates();
+    const errors = this.app.create.validate();
     if (errors.length) {
       this.render(null, errors);
       return;

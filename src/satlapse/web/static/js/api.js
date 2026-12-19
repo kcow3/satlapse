@@ -32,6 +32,7 @@ export const api = {
   startExport: (id, cfg) => request('POST', `/api/runs/${id}/exports`, cfg),
   startRender: (id, view) => request('POST', `/api/runs/${id}/render`, { view }),
   deleteExport: (id, name) => request('DELETE', `/api/runs/${id}/exports/${encodeURIComponent(name)}`),
+  dropPictures: (id) => request('DELETE', `/api/runs/${id}/pictures`),
   job: () => request('GET', '/api/jobs/current'),
   cancelJob: () => request('POST', '/api/jobs/current/cancel'),
 

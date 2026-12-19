@@ -62,12 +62,18 @@ def build_parser() -> argparse.ArgumentParser:
     return p
 
 
+def _not_a_hang_up(record: logging.LogRecord) -> bool:
+    """False for asyncio's traceback when the browser drops a connection, e.g. on a page reload (Windows)."""
+    return not (record.exc_info and isinstance(record.exc_info[1], ConnectionResetError))
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.WARNING,
                         format="%(levelname)s %(name)s: %(message)s")
     if not args.verbose:  # GDAL remarks on Landsat's "fill" value for every image; it is expected
         logging.getLogger("rasterio._err").setLevel(logging.ERROR)
+        logging.getLogger("asyncio").addFilter(_not_a_hang_up)
     try:
         settings = Settings.from_env()
         if getattr(args, "port", None):

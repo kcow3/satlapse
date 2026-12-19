@@ -154,6 +154,7 @@ All JSON, under `/api`, served on `127.0.0.1` only. There is no login, so reques
 | `POST /api/runs/{id}/exports` | export job: write GIF/WebP/ZIP (or MP4 with FFmpeg), or prepare the pictures for browser MP4 encoding |
 | `PUT /api/runs/{id}/exports/{name}` | upload a browser-encoded MP4 (checked to be an MP4) |
 | `DELETE /api/runs/{id}/exports/{name}` | delete an export |
+| `DELETE /api/runs/{id}/pictures` | remove the pictures made for a browser MP4 that was cancelled |
 | `GET /api/places`, `PUT /api/places` | saved places |
 | `GET /api/geocode?q=` | place search via Nominatim (on submit only) |
 | `GET /files/runs/{id}/…` | frames, thumbnails and exports (paths checked against the run folder) |

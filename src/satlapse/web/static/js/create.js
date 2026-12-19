@@ -192,8 +192,10 @@ export class CreatePage {
     this.app.estimate?.schedule();
   }
 
-  validateDates() {
-    const s = this.state, src = this.source, errs = [];
+  /** What must change before a run is possible, in plain words. */
+  validate() {
+    const s = this.state, src = this.source, lim = this.cfg.limits, errs = [];
+    if (s.area.lat < lim.min_lat || s.area.lat > lim.max_lat) errs.push(`This is too close to the pole. Move the box between ${-lim.min_lat}° south and ${lim.max_lat}° north.`);
     if (!s.start || !s.end) return ['Pick a start and an end date.'];
     if (s.start > s.end) errs.push('The start date is after the end date.');
     if (s.start < src.first_date) errs.push(`${src.name} data starts in ${src.first_date.slice(0, 4)}. Pick a later start${src.key === 'sentinel-2' ? ', or switch to Landsat for older imagery' : ''}.`);
@@ -322,7 +324,11 @@ export class CreatePage {
 
     // Search: only on submit (Nominatim policy forbids autocomplete)
     $('#search').addEventListener('submit', (e) => { e.preventDefault(); this.search($('#q').value); });
-    $('#q').addEventListener('keydown', (e) => { if (e.key === 'Escape') $('#results').hidden = true; });
+    $('#search').addEventListener('keydown', (e) => { // from the box or the list, which takes the focus
+      if (e.key !== 'Escape' || $('#results').hidden) return;
+      $('#results').hidden = true;
+      $('#q').focus();
+    });
     document.addEventListener('click', (e) => { if (!e.target.closest('#search')) $('#results').hidden = true; });
   }
 
@@ -344,7 +350,7 @@ export class CreatePage {
       list.innerHTML = '<li class="r-empty">No places found. Try a town, suburb or street name, or coordinates.</li>';
       return;
     }
-    list.innerHTML = items.map((it, i) => `<li><button type="button" data-i="${i}"><span class="r-name">${esc(it.name)}</span><span class="r-detail">${esc([it.kind, it.detail].filter(Boolean).join(' · '))}</span></button></li>`).join('')
+    list.innerHTML = items.map((it, i) => `<li><button type="button" data-i="${i}"><span class="r-name">${esc(it.name)}</span><span class="r-detail">${esc(it.kind === 'coordinates' ? it.detail : [it.kind, it.detail].filter(Boolean).join(' · '))}</span></button></li>`).join('')
       + (items[0].kind === 'coordinates' ? '' : `<li class="r-credit">${esc(data.attribution)}</li>`);
     $$('button', list).forEach((b) => { b.onclick = () => this.pick(items[+b.dataset.i]); });
     $('button', list)?.focus();

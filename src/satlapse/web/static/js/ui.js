@@ -75,6 +75,7 @@ export const addDays = (iso, n) => isoDate(new Date(new Date(iso).getTime() + n 
 export function seasonLabel(months) {
   if (!months.length || months.length === 12) return 'All year';
   const sorted = [...months].sort((a, b) => a - b);
+  if (sorted.length === 1) return MONTHS[sorted[0] - 1];
   for (let s = 0; s < sorted.length; s++) {
     const run = sorted.map((_, k) => ((sorted[s] - 1 + k) % 12) + 1);
     if (run.every((m) => sorted.includes(m))) return `${MONTHS[run[0] - 1].slice(0, 3)}–${MONTHS[run[run.length - 1] - 1].slice(0, 3)}`;

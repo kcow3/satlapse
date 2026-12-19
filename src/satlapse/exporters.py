@@ -91,13 +91,17 @@ def write_pictures(pictures: Iterable[tuple[Image.Image, int]], folder: Path, pr
     shutil.rmtree(folder, ignore_errors=True)
     folder.mkdir(parents=True)
     out = []
-    for n, (img, ms) in enumerate(pictures, 1):
-        if cancel():
-            raise Cancelled
-        name = f"{n:05d}.jpg"
-        img.save(folder / name, quality=92, subsampling=0)
-        out.append((name, ms))
-        progress(n)
+    try:
+        for n, (img, ms) in enumerate(pictures, 1):
+            if cancel():
+                raise Cancelled
+            name = f"{n:05d}.jpg"
+            img.save(folder / name, quality=92, subsampling=0)
+            out.append((name, ms))
+            progress(n)
+    except BaseException:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise
     return out
 
 

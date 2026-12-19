@@ -1,7 +1,7 @@
 import httpx
 import pytest
 
-from satlapse.geocode import USER_AGENT, GeocodeError, Geocoder, parse_coords
+from satlapse.geocode import USER_AGENT, BadCoordinates, GeocodeError, Geocoder, parse_coords
 
 SAMPLE = [
     {
@@ -76,9 +76,17 @@ def test_coordinates_answered_locally():
     assert res[0]["lat"] == -25.74 and res[0]["kind"] == "coordinates"
 
 
-@pytest.mark.parametrize(("q", "expected"), [("-25.74, 28.21", (-25.74, 28.21)), ("10 20", (10, 20)), ("95, 10", None), ("Paris", None)])
+@pytest.mark.parametrize(("q", "expected"), [("-25.74, 28.21", (-25.74, 28.21)), ("10 20", (10, 20)), ("Paris", None)])
 def test_parse_coords(q, expected):
     assert parse_coords(q) == expected
+
+
+@pytest.mark.parametrize("q", ["95, 10", "28, 200", "151.2, -33.8"])
+def test_impossible_coordinates_are_explained_and_not_sent(q):
+    geo, calls, _ = make(lambda r: httpx.Response(200, json=[]))
+    with pytest.raises(BadCoordinates, match="latitude first"):
+        geo.search(q)
+    assert calls == []
 
 
 def test_errors_become_readable():

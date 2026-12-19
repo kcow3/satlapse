@@ -43,6 +43,7 @@ export async function encodeMp4({ pictures, width, height }, onProgress = () => 
   let next = loadImage(pictures[0].url);
   for (let i = 0; i < pictures.length; i++) {
     if (isCancelled()) {
+      await next.catch(() => {}); // Windows cannot delete a picture that is still being read
       await output.cancel();
       return null;
     }

@@ -23,21 +23,27 @@ MIN_INTERVAL_S = 1.0
 CACHE_SIZE = 256
 MAX_QUERY = 200
 
-_COORDS = re.compile(r"^\s*(-?\d{1,2}(?:\.\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:\.\d+)?)\s*$")
+_COORDS = re.compile(r"^\s*(-?\d{1,3}(?:\.\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:\.\d+)?)\s*$")
 
 
 class GeocodeError(Exception):
     """Search failed in a way worth telling the user about."""
 
 
+class BadCoordinates(GeocodeError):
+    """The text is a pair of numbers, but not a point on Earth."""
+
+
 def parse_coords(q: str) -> tuple[float, float] | None:
+    """The point typed, or None if the text is not a pair of numbers. Raises BadCoordinates."""
     m = _COORDS.match(q)
     if not m:
         return None
     lat, lon = float(m.group(1)), float(m.group(2))
     if -90 <= lat <= 90 and -180 <= lon <= 180:
         return lat, lon
-    return None
+    raise BadCoordinates("Those coordinates are not on the map. Type latitude first (-90 to 90), "
+                         "then longitude (-180 to 180), e.g. -25.74, 28.21.")
 
 
 def _result(d: dict) -> dict:

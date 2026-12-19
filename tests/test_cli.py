@@ -1,3 +1,4 @@
+import logging
 import socket
 
 from satlapse import cli
@@ -73,3 +74,11 @@ def test_estimate_and_run_commands(tmp_path, monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "1 clear frames, 1 left out" in out
     assert len(list((tmp_path / "runs").glob("*/frames/*.png"))) == 2
+
+
+def test_dropped_connections_are_not_logged_as_errors():
+    def record(error):
+        return logging.LogRecord("asyncio", logging.ERROR, "", 0, "x", None, (type(error), error, None) if error else None)
+
+    assert not cli._not_a_hang_up(record(ConnectionResetError()))
+    assert cli._not_a_hang_up(record(OSError())) and cli._not_a_hang_up(record(None))

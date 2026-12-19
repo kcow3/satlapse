@@ -101,7 +101,7 @@ export class Studio {
     $('#exports').addEventListener('click', (e) => this._exportsClick(e));
 
     document.addEventListener('keydown', (e) => this._key(e));
-    new ResizeObserver(() => this.layout()).observe($('#stage'));
+    new ResizeObserver(() => requestAnimationFrame(() => this.layout())).observe($('#stage'));
     this.app.jobs.on((j) => this.onJob(j));
     this._syncSettings();
   }
@@ -121,6 +121,7 @@ export class Studio {
     $$('#formats .fmt').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === s.format));
     $('#size').value = s.size;
     $('#fps').value = s.fps;
+    $('#fps').style.setProperty('--fill', `${((s.fps - 1) / 11) * 100}%`); // the slider runs from 1 to 12
     $('#fps-out').textContent = `${s.fps} frame${s.fps > 1 ? 's' : ''} per second`;
     $('#xfade').checked = s.crossfade;
     $('#hold').checked = s.hold;
@@ -352,6 +353,7 @@ export class Studio {
   drawCompare() {
     if (this.mode !== 'compare' || !this.run) return;
     const byId = (id) => this.frames.find((f) => f.id === id);
+    const when = $('#frame-box').clientWidth < 400 ? shortDate : longDate;
     for (const [side, f, word] of [['a', byId($('#cmp-sel-a').value), 'Before'], ['b', byId($('#cmp-sel-b').value), 'After']]) {
       const c = $(`#cmp-${side}`), ctx = c.getContext('2d');
       ctx.fillStyle = '#000';
@@ -360,7 +362,7 @@ export class Studio {
         const img = this.image(f);
         if (img.complete && img.naturalWidth) ctx.drawImage(img, 0, 0, c.width, c.height);
       }
-      $(`#cmp-tag-${side}`).textContent = f ? `${word} · ${longDate(f)}` : '';
+      $(`#cmp-tag-${side}`).textContent = f ? `${word} · ${when(f)}` : '';
     }
     // frames in a view with a colour scale carry its legend top-right: keep the After tag below it
     const legend = this.app.config.views.find((v) => v.key === this.run.config.view)?.legend;
@@ -425,7 +427,7 @@ export class Studio {
     if (card.hidden) return;
     if (j.kind === 'render') {
       const name = j.title.match(/\(([^)]+)\)$/)?.[1] || 'another view'; // the job's title ends with the view's name
-      $('#stages').innerHTML = `<li class="active"><span class="s-ico"></span><span>Redrawing frames from the downloaded imagery</span><span>${fmtInt(j.done)} / ${fmtInt(j.total)}</span></li>`;
+      $('#stages').innerHTML = `<li class="active"><span class="s-ico"></span><span>Redrawing frames from the downloaded imagery</span><span>${j.total ? `${fmtInt(j.done)} / ${fmtInt(j.total)}` : ''}</span></li>`;
       $('#prog-bar').style.width = `${j.percent}%`;
       $('#prog-title').textContent = `Showing as ${name}`;
       return;
@@ -493,7 +495,9 @@ export class Studio {
     if (this.app.page !== 'studio' || $('#studio-main').hidden) return;
     const stage = $('#stage'), box = $('#frame-box');
     const ar = this.ratio();
-    const sw = stage.clientWidth, sh = Math.max(200, stage.clientHeight);
+    const sw = stage.clientWidth;
+    // On a phone the page scrolls, so the frame sets the height: up to just over half the screen.
+    const sh = window.innerWidth <= 900 ? Math.max(240, window.innerHeight * 0.55) : Math.max(200, stage.clientHeight);
     let w = sw, h = w / ar;
     if (h > sh) { h = sh; w = h * ar; }
     box.style.width = `${Math.floor(w)}px`;
@@ -567,7 +571,8 @@ export class Studio {
     const credit = first && this.run?.credits?.[first.date.slice(0, 4)];
     if (credit) {
       const m = Math.max(8, s / 60);
-      ctx.font = `${Math.max(10, s / 52)}px system-ui, sans-serif`;
+      let px = Math.max(10, s / 52);
+      do { ctx.font = `${px}px system-ui, sans-serif`; px *= 0.94; } while (px > 5 && ctx.measureText(credit).width > w - 2 * m);
       ctx.textAlign = 'right';
       ctx.textBaseline = 'bottom';
       ctx.fillStyle = '#fff';
@@ -604,6 +609,7 @@ export class Studio {
   play() {
     const seq = this.frames.filter((f) => f.include);
     if (!seq.length || !this.run) return;
+    if (this.filter === 'out') this.setFilter('all'); // the frames that play are not in that list
     seq.forEach((f) => this.image(f));
     this.playing = true;
     let idx = Math.max(0, seq.indexOf(this.frames[this.cur]));
@@ -660,8 +666,18 @@ export class Studio {
   setFilter(v) {
     this.filter = v;
     $$('#strip-filter button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === v));
+    this._settle();
     this.renderStrip();
-    this.updateReadout();
+    this.draw();
+    this.scrollToCurrent();
+  }
+
+  /** If the list no longer holds the frame on screen, move to the nearest one it does hold. */
+  _settle() {
+    const list = this.visible(), f = this.frames[this.cur];
+    if (!list.length || list.includes(f)) return;
+    const next = list.find((x) => this.frames.indexOf(x) > this.cur) || list[list.length - 1];
+    this.cur = this.frames.indexOf(next);
   }
 
   why(f) {
@@ -674,7 +690,8 @@ export class Studio {
     const list = this.visible();
     const ar = this.ratio();
     strip.style.setProperty('--ar', `${ar}`);
-    const w = Math.round(clamp(64 * ar, 52, 112));
+    const w = Math.round(clamp(64 * ar, 70, 112));
+    strip.classList.toggle('narrow', w < 100);
     if (!list.length) {
       const why = this.live ? 'Frames appear here as they are made.'
         : !this.frames.length ? 'No frames were made.'
@@ -710,12 +727,14 @@ export class Studio {
     f.include = !f.include;
     this.pending[f.id] = f.include;
     this.saveChoices();
+    const shown = f === this.frames[this.cur];
+    if (!this.playing) this._settle();
     const scroll = $('#strip').scrollLeft;
     this.renderStrip();
     $('#strip').scrollLeft = scroll;
     this.renderDetails();
     this.updateSummary();
-    if (f === this.frames[this.cur]) this.draw();
+    if (shown) this.draw();
   }
 
   saveChoices = debounce(() => this.flushChoices(), 500);
@@ -724,9 +743,11 @@ export class Studio {
     const include = this.pending;
     if (!this.run || !Object.keys(include).length) return;
     this.pending = {};
+    const id = this.run.id;
     try {
-      await api.chooseFrames(this.run.id, include);
+      await api.chooseFrames(id, include);
     } catch (e) {
+      if (this.run?.id === id) this.pending = { ...include, ...this.pending }; // sent again with the next change
       toast(`Your frame choices were not saved: ${e.message}`, { kind: 'error' });
     }
   }
@@ -879,6 +900,7 @@ export class Studio {
       this.exporting = null;
       this._exportUi(false);
       if (j.status === 'failed') toast(j.error || 'The export failed.', { kind: 'error' });
+      else toast('Export cancelled.', { kind: 'info' });
       return;
     }
     let name = j.result.name;
@@ -897,7 +919,9 @@ export class Studio {
     } catch (e) {
       this.exporting = null;
       this._exportUi(false);
-      if (!e.cancelled) toast(`The MP4 could not be made: ${e.message}`, { kind: 'error' });
+      api.dropPictures(ex.run).catch(() => {}); // the pictures it was made from
+      if (e.cancelled) toast('Export cancelled.', { kind: 'info' });
+      else toast(`The MP4 could not be made: ${e.message}`, { kind: 'error' });
     }
   }
 
@@ -931,7 +955,7 @@ export class Studio {
     const list = this.run?.exports || [];
     $('#exports').innerHTML = list.map((x) => {
       const kind = x.name.split('.').pop();
-      return `<li>${icon(kind === 'zip' ? 'archive' : 'film', 'sm')}<span class="x-name" title="${esc(x.name)}">${esc(x.name)}</span><span class="x-size">${fmtBytes(x.bytes)}</span>
+      return `<li>${icon(kind === 'zip' ? 'archive' : 'film', 'sm')}<span class="x-name" title="${esc(x.name)}">${esc(x.name)}</span><span class="x-size">${FORMAT_NAMES[kind] || kind} · ${fmtBytes(x.bytes)}</span>
         <a class="icon-btn" href="${x.url}?download=1" aria-label="Download ${esc(x.name)}" title="Download">${icon('download', 'sm')}</a>
         <button class="icon-btn" type="button" data-del="${esc(x.name)}" aria-label="Delete ${esc(x.name)}" title="Delete">${icon('trash', 'sm')}</button></li>`;
     }).join('');

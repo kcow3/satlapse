@@ -171,6 +171,17 @@ def test_exports(client, app):
     assert client.post(f"/api/runs/{run_id}/exports", json={"format": "mp4", "encoder": "ffmpeg"}).status_code == 400
 
 
+def test_pictures_of_a_cancelled_mp4_are_removed(client, app):
+    run_id = make(client, app)
+    client.post(f"/api/runs/{run_id}/exports", json={"format": "mp4"})
+    app.state.jobs.wait(30)
+    url = app.state.jobs.current.result["pictures"][0]["url"]
+    assert client.get(url).status_code == 200
+    assert client.delete(f"/api/runs/{run_id}/pictures").status_code == 204
+    assert client.get(url).status_code == 404
+    assert client.delete("/api/runs/20200101-000000/pictures").status_code == 404
+
+
 def test_files_stay_inside_the_run(client, app, tmp_path):
     run_id = make(client, app)
     (tmp_path / "places.json").write_text("[]")
