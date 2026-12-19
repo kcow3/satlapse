@@ -11,6 +11,20 @@ as a small web app on your own computer, with no account or API key needed.
 *Palm Jumeirah, Dubai, 1999 to 2026: one Landsat blend per year, made and exported with
 satlapse. Landsat imagery courtesy of the U.S. Geological Survey.*
 
+That is the **natural colour** view. The other four bring out things the eye would miss:
+
+| Infrared: forest lost | Plant health: crops through the seasons |
+|---|---|
+| ![Rainforest in Rondônia, Brazil, giving way to farms between 1986 and 2026](docs/images/rondonia-infrared.webp) | ![Round irrigated fields in Kansas, USA, greening and fading month by month](docs/images/kansas-plant-health.webp) |
+| **Rondônia, Brazil, 1986 to 2026.** Healthy plants glow red, so cleared rainforest shows up as pale farmland. *Landsat, yearly.* | **Kansas, USA, 2025 to 2026.** Round, irrigated fields darken as crops grow and fade after harvest. *Sentinel-2, monthly.* |
+| **Water: a drought and a recovery** | **Built-up: a growing city** |
+| ![Theewaterskloof Dam, South Africa, shrinking by 2018 and filling again](docs/images/theewaterskloof-water.webp) | ![Manaus, Brazil, spreading into the forest between 1988 and 2026](docs/images/manaus-built-up.webp) |
+| **Theewaterskloof Dam, South Africa, 2014 to 2026.** Cape Town's largest reservoir shrinks to its lowest in 2018, then fills again. *Landsat, yearly.* | **Manaus, Brazil, 1988 to 2026.** The city spreads in red while a protected forest reserve stays blue. *Landsat, every second year.* |
+
+*All made with satlapse, with a few hazy or striped frames left out by hand. Landsat imagery
+courtesy of the U.S. Geological Survey. Kansas contains modified Copernicus Sentinel data
+2025–2026.*
+
 See the [changelog](CHANGELOG.md) for what is in each release.
 
 ## What it does
