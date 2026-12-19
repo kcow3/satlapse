@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import shutil
 import time
 from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -21,6 +21,7 @@ from satlapse import __version__
 from satlapse.area import MAX_LAT, MAX_SIDE_KM, MIN_LAT, MIN_SIDE_KM
 from satlapse.cache import SceneCache
 from satlapse.catalog import Catalog
+from satlapse.files import replace
 from satlapse.geocode import GeocodeError, Geocoder
 from satlapse.jobs import Busy, JobRunner
 from satlapse.models import DEFAULT_PLACE, ExportConfig, RunConfig, readable_errors
@@ -40,6 +41,7 @@ MODES = {
 
 
 MAX_UPLOAD = 4 * 1024**3  # a browser-made MP4
+LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 SSE_PING = 15.0  # seconds between keep-alive comments
 BUSY = "A timelapse is already being made. Wait for it to finish, or cancel it."
 
@@ -57,6 +59,22 @@ class ViewChoice(BaseModel):
         if v not in VIEWS:
             raise ValueError(f"Unknown view {v!r}. Choose one of: {', '.join(VIEWS)}.")
         return v
+
+
+def _refusal(request: Request) -> str | None:
+    """Why a request is not from satlapse's own page, or None if it is.
+
+    The app has no login, so other websites open in the same browser must not be able to use it.
+    Checking Host stops a site that points its own name at 127.0.0.1 (DNS rebinding); checking
+    Origin stops a site that posts to this address.
+    """
+    host = request.headers.get("host", "")
+    if urlsplit(f"//{host}").hostname not in LOCAL_HOSTS:
+        return "satlapse only answers on this computer, at 127.0.0.1 or localhost."
+    origin = request.headers.get("origin")
+    if origin and request.method not in ("GET", "HEAD", "OPTIONS") and urlsplit(origin).netloc != host:
+        return "This request came from another website."
+    return None
 
 
 def _readable(exc: RequestValidationError) -> str:
@@ -110,7 +128,9 @@ def create_app(settings: Settings | None = None, geocoder: Geocoder | None = Non
     app.state.store = store
 
     @app.middleware("http")
-    async def no_cache_for_page(request: Request, call_next):
+    async def guard_and_no_cache(request: Request, call_next):
+        if why := _refusal(request):
+            return _error(why, 403)
         response = await call_next(request)
         path = request.url.path
         if path == "/" or path.startswith("/static/"):
@@ -297,7 +317,7 @@ def create_app(settings: Settings | None = None, geocoder: Geocoder | None = Non
         if len(head) < 12 or head[4:8] != b"ftyp":
             tmp.unlink(missing_ok=True)
             return _error("That is not an MP4 file.", 400)
-        os.replace(tmp, folder / name)
+        replace(tmp, folder / name)
         shutil.rmtree(folder / ".mp4", ignore_errors=True)
         return {"exports": store.exports(run_id)}
 

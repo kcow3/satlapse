@@ -1,6 +1,6 @@
 # satlapse — architecture
 
-Status: **design, for review** · 2026-12-17 · goes with [PLAN.md](PLAN.md) and the [UI mockup](design/README.md)
+Status: **implemented, version 0.1.0** · 2026-12-19 · goes with [PLAN.md](PLAN.md) and the [UI mockup](design/README.md)
 
 ## 1. Shape of the app
 
@@ -137,7 +137,7 @@ data/
 
 ## 7. API
 
-All JSON, under `/api`, served on `127.0.0.1` only.
+All JSON, under `/api`, served on `127.0.0.1` only. There is no login, so requests must come from satlapse's own page: any other `Host` name is refused (DNS rebinding), and so is a command whose `Origin` is another website.
 
 | Method and path | Purpose |
 |---|---|
@@ -222,5 +222,7 @@ Checked 2026-12-17 (PyPI / npm metadata, wheel contents). Exact versions are pin
 | 2026-12-18 | Preview guesses clear passes from scene cloud cover (8% for balanced, calibrated on a real year) and uses the real cloud check for passes already downloaded |
 | 2026-12-18 | Views: index views shade their colour ramp by the natural brightness, so streets and fields stay readable; the legend is stamped on every frame, so exports explain themselves |
 | 2026-12-18 | Plant health and Built-up show water as neutral dark grey (NDWI > 0.05): their indices would call it "bare" or "plants" |
+| 2026-12-19 | The API checks `Host` and `Origin`, so other websites open in the same browser cannot read from it or send it commands |
+| 2026-12-19 | Files are swapped with a short retry: Windows refuses while a browser download or antivirus has the old file open |
 | 2026-12-18 | Before/after compare is a swipe between two frames in the browser; it needs no new files |
 | 2026-12-17 | Python 3.14, and uv prefers an installed python.org Python: Windows Smart App Control blocks the unsigned `python.exe` from uv's own Python downloads |

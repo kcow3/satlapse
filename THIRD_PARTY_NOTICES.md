@@ -15,7 +15,7 @@ mediabunny only puts the browser's own H.264 video into an MP4 file; no video co
 
 Direct dependencies: FastAPI (MIT), Uvicorn (BSD-3-Clause), pydantic (MIT), httpx (BSD-3-Clause). Development only: pytest (MIT). The exact resolved set is in `uv.lock`.
 
-Imagery: pystac-client and pystac (Apache-2.0), planetary-computer (MIT), odc-stac / odc-geo / odc-loader (Apache-2.0), rasterio (BSD-3-Clause), pyproj (MIT), numpy (BSD-3-Clause, with permissive bundled parts), Pillow (MIT-CMU). These pull in xarray (Apache-2.0), dask (BSD-3-Clause), pandas (BSD-3-Clause), shapely (BSD-3-Clause), requests (Apache-2.0) and other permissively licensed helpers. A licence report of the full resolved environment was checked when each dependency was added.
+Imagery: pystac-client and pystac (Apache-2.0), planetary-computer (MIT), odc-stac / odc-geo / odc-loader (Apache-2.0), rasterio (BSD-3-Clause), pyproj (MIT), numpy (BSD-3-Clause, with permissive bundled parts), Pillow (MIT-CMU). These pull in xarray (Apache-2.0), dask (BSD-3-Clause), pandas (BSD-3-Clause), shapely (BSD-3-Clause), requests (Apache-2.0) and other permissively licensed helpers. One helper is under a weak-copyleft licence: certifi (MPL-2.0), the list of trusted web certificates, used unmodified. A licence report of the full resolved environment was checked when each dependency was added.
 
 ### Native libraries inside the rasterio and shapely wheels
 

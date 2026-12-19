@@ -273,6 +273,7 @@ export class Studio {
     const run = this.run;
     if (!run || view === run.config.view) return;
     this.stop();
+    await this.flushChoices(); // the run is read again afterwards, so save ticks made just now
     try {
       await this.app.jobs.startRender(run.id, view);
     } catch (e) {
@@ -292,12 +293,24 @@ export class Studio {
     this.app.estimate?.updateMake();
     if (j.status === 'done') {
       toast(`Showing as ${name}. Exports from now on use this view.`);
-      if (here) this.open(j.run_id);
+      if (here) this._reopen(j.run_id);
     } else {
       toast(j.status === 'cancelled' ? 'Cancelled. The frames are as they were.' : (j.error || 'The frames could not be redrawn.'),
         { kind: j.status === 'cancelled' ? 'info' : 'error' });
       if (here) { this.renderProgress(null); this._syncView(); }
     }
+  }
+
+  /** Read the run again but stay on the frame on screen. */
+  async _reopen(id) {
+    const at = this.frames[this.cur]?.id;
+    await this.flushChoices();
+    await this.open(id);
+    const i = this.frames.findIndex((f) => f.id === at);
+    if (this.run?.id !== id || i < 0) return;
+    this.cur = i;
+    this.draw();
+    this.scrollToCurrent();
   }
 
   // ------------------------------------------------------------ before/after compare
@@ -360,6 +373,7 @@ export class Studio {
   // ------------------------------------------------------------ live progress
 
   onJob(j) {
+    if (j.kind !== 'render' && this.run) this._syncView(); // "Show as" waits for other jobs
     if (j.kind === 'export') return this._exportProgress(j);
     if (j.kind === 'render') return this._onRender(j);
     const page = this.app.page === 'studio';

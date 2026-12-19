@@ -10,7 +10,6 @@ passes stay in the cache, so a cancelled or repeated run never downloads them ag
 from __future__ import annotations
 
 import logging
-import os
 import shutil
 import threading
 import time
@@ -23,6 +22,7 @@ from satlapse import blend
 from satlapse.cache import SceneCache
 from satlapse.catalog import Catalog
 from satlapse.clouds import pct, screen
+from satlapse.files import replace
 from satlapse.models import RunConfig
 from satlapse.render import frame_image, thumbnail, view_image
 from satlapse.runs import RunStore
@@ -207,7 +207,7 @@ class Pipeline:
                 raise Cancelled
             for f in frames:
                 for rel in (f["image"], f["thumb"]):
-                    os.replace(side / rel, folder / rel)
+                    replace(side / rel, folder / rel)
             with self.store.lock:  # frame choices may have changed meanwhile: change only the view
                 data = self.store.read(run_id)
                 data["config"]["view"] = view

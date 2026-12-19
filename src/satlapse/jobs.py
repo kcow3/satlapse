@@ -1,6 +1,7 @@
 """Background jobs for the web app: one at a time, with progress and cancel.
 
-A job is either a run (find, download, frames) or an export (compose, then write a file).
+A job is a run (find, download, frames), a render (the same frames in another view) or an
+export (compose, then write a file).
 The web page follows the current job through Server-Sent Events; each event is a snapshot
 of the job plus any frames made since the last event.
 """
@@ -35,7 +36,7 @@ class Busy(Exception):
 @dataclass
 class Job:
     id: int
-    kind: str  # "run" or "export"
+    kind: str  # "run", "render" or "export"
     title: str
     run_id: str | None = None
     status: str = "running"  # running, done, failed, cancelled

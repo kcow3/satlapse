@@ -7,12 +7,13 @@ ever pruned, so nothing else in the data folder can be deleted by accident.
 from __future__ import annotations
 
 import json
-import os
 import re
 import shutil
 import threading
 from datetime import datetime, timedelta
 from pathlib import Path
+
+from satlapse.files import replace
 
 RUN_ID = re.compile(r"^\d{8}-\d{6}$")
 EXPORT_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,100}\.(mp4|webp|gif|zip)$")
@@ -51,8 +52,10 @@ class RunStore:
         return self.root / run_id
 
     def read(self, run_id: str) -> dict | None:
+        path = self.path(run_id) / "run.json"
         try:
-            return json.loads((self.path(run_id) / "run.json").read_text(encoding="utf-8"))
+            with self.lock:  # not while it is being replaced
+                return json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return None
 
@@ -61,7 +64,7 @@ class RunStore:
             path = self.path(run_id) / "run.json"
             tmp = path.with_suffix(".json.tmp")
             tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-            os.replace(tmp, path)
+            replace(tmp, path)
 
     def set_included(self, run_id: str, include: dict[str, bool]) -> dict | None:
         """Frame review: put frames in the video or leave them out. Returns the updated run."""

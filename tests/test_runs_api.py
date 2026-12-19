@@ -72,7 +72,7 @@ def app(tmp_path):
 
 @pytest.fixture
 def client(app):
-    return TestClient(app)
+    return TestClient(app, base_url="http://127.0.0.1:8000")
 
 
 def make(client, app, body=BODY):
@@ -190,7 +190,7 @@ def test_delete_run(client, app):
 def test_runs_left_running_show_as_cancelled(tmp_path):
     store, run = make_run(tmp_path)
     store.write(run["id"], {**run, "status": "running"})
-    client = TestClient(create_app(Settings(data_dir=tmp_path)))
+    client = TestClient(create_app(Settings(data_dir=tmp_path)), base_url="http://127.0.0.1:8000")
     assert client.get("/api/runs").json()[0]["status"] == "cancelled"
 
 

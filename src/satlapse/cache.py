@@ -16,6 +16,7 @@ from pathlib import Path
 import numpy as np
 
 from satlapse.area import Grid
+from satlapse.files import replace
 from satlapse.sources.base import BANDS, Scene
 
 log = logging.getLogger(__name__)
@@ -49,7 +50,7 @@ class SceneCache:
         with open(tmp, "wb") as f:
             np.savez_compressed(f, quality=scene.quality, meta=np.array(json.dumps(meta)),
                                 **{b: scene.bands[b] for b in BANDS})
-        os.replace(tmp, path)
+        replace(tmp, path)
         return path
 
     def load(self, source: str, grid: Grid, pass_id: str) -> Scene | None:

@@ -107,8 +107,9 @@ When it is done:
   the imagery credit, as the data licences require.
 - If your browser cannot make MP4 and [FFmpeg](https://ffmpeg.org/) is installed,
   satlapse uses FFmpeg instead. FFmpeg is optional and never included with satlapse.
-- Exports are kept with the run. **History** lists past runs (the last 20) to open
-  again or delete.
+- Exports are kept with the run. **History** lists past runs to open again or
+  delete. It keeps the last 20: older ones are deleted with their exports, so download
+  the videos you want to keep.
 
 ### From the command line
 
@@ -136,7 +137,8 @@ uv run satlapse run --place "My street" --start 2025-01-01 --end 2025-12-31
 
 ## Your data and privacy
 
-- The app listens only on `127.0.0.1`, so other computers cannot reach it.
+- The app listens only on `127.0.0.1`, so other computers cannot reach it. It also refuses
+  requests from other websites open in your browser.
 - Saved places, downloaded imagery (`data/cache`) and runs (`data/runs`) live in the
   `data` folder next to where you run it. git ignores that folder. Deleting
   `data/cache` is always safe; it only means downloading again.

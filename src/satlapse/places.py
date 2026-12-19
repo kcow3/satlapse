@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
-import os
+import shutil
 import threading
 from pathlib import Path
 from typing import Literal
@@ -12,6 +12,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError, field_validator
 
 from satlapse.area import Area
+from satlapse.files import replace
 from satlapse.sources import SOURCES
 
 log = logging.getLogger(__name__)
@@ -57,7 +58,13 @@ class PlaceStore:
             try:
                 return PlaceList.validate_python(json.loads(self.path.read_text(encoding="utf-8")))
             except (OSError, ValueError, ValidationError) as e:
-                log.warning("Could not read %s (%s); starting with no saved places.", self.path, e)
+                kept = self.path.with_suffix(".broken.json")  # the next save would overwrite it
+                try:
+                    shutil.copyfile(self.path, kept)
+                except OSError:
+                    pass
+                log.warning("Could not read %s (%s); starting with no saved places. A copy is in %s.",
+                            self.path, e, kept.name)
                 return []
 
     def save(self, places: list[Place]) -> list[Place]:
@@ -68,5 +75,5 @@ class PlaceStore:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.path.with_suffix(".json.tmp")
             tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
-            os.replace(tmp, self.path)
+            replace(tmp, self.path)
         return places

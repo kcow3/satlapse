@@ -7,7 +7,6 @@ program found on PATH or through SATLAPSE_FFMPEG, and is never bundled with satl
 
 from __future__ import annotations
 
-import os
 import shutil
 import subprocess
 import zipfile
@@ -17,6 +16,7 @@ from pathlib import Path
 from PIL import Image
 
 from satlapse.compose import ExportError
+from satlapse.files import replace
 from satlapse.pipeline import Cancelled
 
 Progress = Callable[[int], None]  # pictures done so far
@@ -35,7 +35,7 @@ def check_memory(fmt: str, pictures: int, size: tuple[int, int]) -> None:
 
 
 def _replace(tmp: Path, path: Path) -> None:
-    os.replace(tmp, path)
+    replace(tmp, path)
 
 
 def _collect(pictures: Iterable[tuple[Image.Image, int]], convert: Callable[[Image.Image], Image.Image],

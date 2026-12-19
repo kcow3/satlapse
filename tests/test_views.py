@@ -140,7 +140,7 @@ def test_a_run_can_start_in_any_view(made):
 def test_render_route(tmp_path):
     passes = [make_pass("2026-01-05"), make_pass("2026-01-20")]
     app = create_app(Settings(data_dir=tmp_path), catalog=Catalog(engines=engines_for(FakeSource(passes))))
-    client = TestClient(app)
+    client = TestClient(app, base_url="http://127.0.0.1:8000")
     client.post("/api/runs", json={"area": AREA, "start": "2026-01-01", "end": "2026-01-31"})
     app.state.jobs.wait(30)
     rid = app.state.jobs.current.run_id

@@ -1,6 +1,6 @@
 # satlapse — project plan
 
-Status: **approved** 2026-12-17 · Phase 1 of 3 (Plan → Design → Implement). Design: [ARCHITECTURE.md](ARCHITECTURE.md), [UI mockup](design/README.md)
+Status: **approved** 2026-12-17 · All milestones built; first release is 0.1.0. Design: [ARCHITECTURE.md](ARCHITECTURE.md), [UI mockup](design/README.md)
 
 ## 1. Vision
 

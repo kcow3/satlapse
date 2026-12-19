@@ -16,7 +16,7 @@ def client(tmp_path):
 
     geo = Geocoder("https://nominatim.example/search", httpx.Client(transport=httpx.MockTransport(handler)), min_interval=0)
     app = create_app(Settings(data_dir=tmp_path), geocoder=geo)
-    return TestClient(app)
+    return TestClient(app, base_url="http://127.0.0.1:8000")
 
 
 PLACE = {"name": "Union Buildings", "area": {"lat": -25.74, "lon": 28.2119, "width_km": 3, "aspect": "16:9"}}
@@ -92,7 +92,7 @@ def imagery_client(tmp_path):
     src = FakeSource([make_pass("2026-01-05", cloud=0.5), make_pass("2026-01-10", cloud=30)])
     app = create_app(Settings(data_dir=tmp_path), catalog=Catalog(engines=engines_for(src)))
     body = {"area": PLACE["area"], "start": _date(2026, 1, 1).isoformat(), "end": _date(2026, 1, 31).isoformat()}
-    return TestClient(app), body
+    return TestClient(app, base_url="http://127.0.0.1:8000"), body
 
 
 def test_estimate(imagery_client):
@@ -123,7 +123,7 @@ def test_estimate_search_failure_is_502(tmp_path):
             raise SearchError("Could not search for Sentinel-2 imagery.")
 
     app = create_app(Settings(data_dir=tmp_path), catalog=Catalog(engines=lambda key: Down()))
-    r = TestClient(app).post("/api/estimate", json={"area": PLACE["area"], "start": "2026-01-01", "end": "2026-01-31"})
+    r = TestClient(app, base_url="http://127.0.0.1:8000").post("/api/estimate", json={"area": PLACE["area"], "start": "2026-01-01", "end": "2026-01-31"})
     assert r.status_code == 502
     assert "Could not search" in r.json()["detail"]
 
