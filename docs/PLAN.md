@@ -15,7 +15,7 @@ Analysis (index charts, CSV export, change statistics) is **not** a v1 goal.
 ## 2. Who it is for
 
 - **Developers first:** clone from GitHub, install one tool (`uv`), run one command.
-- **Non-technical users later:** keep the door open for a packaged double-click `.exe`, but don't build it in v1.
+- **Non-technical users later:** keep the door open for a one-click install, but don't build it in v1. The idea is worked out in [WINDOWS_INSTALL.md](WINDOWS_INSTALL.md).
 - **Platforms:** Windows is tested and documented. Mac and Linux are best-effort: we avoid Windows-only code but don't claim support until someone tests it.
 
 ## 3. Principles
