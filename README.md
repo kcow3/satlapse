@@ -38,6 +38,8 @@ See the [changelog](CHANGELOG.md) for what is in each release.
   built-up areas
 - **Before/after compare:** swipe between any two frames
 - **Share-ready export** as MP4, WebP or GIF, in 16:9, 1:1 or 9:16
+- **English and Czech:** switch with **EN / CZ** at the top right. Words drawn on the frames
+  themselves (month names, legends and credits) stay in English
 
 | Frame a place | Review, compare and export |
 |---|---|
@@ -222,6 +224,8 @@ uv run python -m pytest
   launcher; `python -m pytest` avoids that.
 - The front end is plain JavaScript modules with no build step, in
   `src/satlapse/web/static`.
+- Translations are in `src/satlapse/web/static/lang`, keyed by the English text. A test lists
+  any text that has no translation yet; `js/i18n.js` says how to add a language.
 - The plan, design and architecture are in [`docs/`](docs/):
   - [PLAN.md](docs/PLAN.md)
   - [ARCHITECTURE.md](docs/ARCHITECTURE.md)

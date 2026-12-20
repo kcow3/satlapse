@@ -10,6 +10,8 @@
   a free website with much sharper pictures to swipe between.
 - **Move box here:** after you move the map away from the box, one click brings the box to the
   middle of the map.
+- **Czech:** the whole app in Czech, with an EN / CZ switch at the top right. It starts in your
+  browser's language, and place search answers in it too.
 
 ## 0.1.0 (2026-12-19)
 

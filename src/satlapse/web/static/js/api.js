@@ -1,5 +1,7 @@
 // Thin JSON client for the local API. Errors carry the server's readable message.
 
+import { lang, t, tr } from './i18n.js';
+
 async function request(method, path, body) {
   const opts = { method, headers: {} };
   if (body !== undefined) {
@@ -10,11 +12,11 @@ async function request(method, path, body) {
   try {
     r = await fetch(path, opts);
   } catch {
-    throw new Error('satlapse is not responding. Is it still running?');
+    throw new Error(t('satlapse is not responding. Is it still running?'));
   }
   if (r.status === 204) return null;
   const data = await r.json().catch(() => null);
-  if (!r.ok) throw new Error(data?.detail || `Request failed (${r.status}).`);
+  if (!r.ok) throw new Error(data?.detail ? tr(data.detail) : t('Request failed ({status}).', { status: r.status }));
   return data;
 }
 
@@ -23,7 +25,7 @@ export const api = {
   places: () => request('GET', '/api/places'),
   savePlaces: (list) => request('PUT', '/api/places', list),
   estimate: (run) => request('POST', '/api/estimate', run),
-  geocode: (q) => request('GET', `/api/geocode?q=${encodeURIComponent(q)}`),
+  geocode: (q) => request('GET', `/api/geocode?q=${encodeURIComponent(q)}&lang=${lang}`),
   startRun: (run) => request('POST', '/api/runs', run),
   runs: () => request('GET', '/api/runs'),
   run: (id) => request('GET', `/api/runs/${id}`),
@@ -42,10 +44,10 @@ export const api = {
     try {
       r = await fetch(`/api/runs/${id}/exports/${encodeURIComponent(name)}`, { method: 'PUT', body: blob, headers: { 'Content-Type': 'video/mp4' } });
     } catch {
-      throw new Error('satlapse is not responding. Is it still running?');
+      throw new Error(t('satlapse is not responding. Is it still running?'));
     }
     const data = await r.json().catch(() => null);
-    if (!r.ok) throw new Error(data?.detail || `Upload failed (${r.status}).`);
+    if (!r.ok) throw new Error(data?.detail ? tr(data.detail) : t('Upload failed ({status}).', { status: r.status }));
     return data;
   },
 };

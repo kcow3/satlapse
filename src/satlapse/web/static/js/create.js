@@ -3,13 +3,14 @@
 import { api } from './api.js';
 import { AreaMap } from './map.js';
 import { ASPECTS, clampWidth, distKm, heightKm } from './area.js';
+import { t, tr } from './i18n.js';
 import { $, $$, esc, debounce, toast, MONTHS, addDays, seasonLabel } from './ui.js';
 
 const KEY = 'satlapse.create.v1';
 const STRICT_HINTS = {
-  relaxed: 'Keeps more frames, including ones with light haze or small clouds.',
-  balanced: 'Drops frames with noticeable cloud. You can still add or remove frames by hand afterwards.',
-  strict: 'Only very clear frames. Fewer frames, cleaner video.',
+  relaxed: t('Keeps more frames, including ones with light haze or small clouds.'),
+  balanced: t('Drops frames with noticeable cloud. You can still add or remove frames by hand afterwards.'),
+  strict: t('Only very clear frames. Fewer frames, cleaner video.'),
 };
 // Example colours for each view, until real previews of your area are available.
 const SWATCH = {
@@ -58,8 +59,10 @@ export class CreatePage {
     }
   }
 
+  saveNow() { localStorage.setItem(KEY, JSON.stringify(this.state)); }
+
   save = debounce(() => {
-    localStorage.setItem(KEY, JSON.stringify(this.state));
+    this.saveNow();
     this.updateSummary();
   }, 200);
 
@@ -150,7 +153,7 @@ export class CreatePage {
   }
 
   _renderMonths() {
-    $('#months').innerHTML = MONTHS.map((m, i) => `<button type="button" data-m="${i + 1}" aria-pressed="false" aria-label="${m}" data-tip="${m}">${m[0]}</button>`).join('');
+    $('#months').innerHTML = MONTHS.map((m, i) => `<button type="button" data-m="${i + 1}" aria-pressed="false" aria-label="${m}" data-tip="${m}">${m[0].toUpperCase()}</button>`).join('');
   }
 
   _syncMonths() {
@@ -160,7 +163,7 @@ export class CreatePage {
 
   _renderAspect() {
     const glyph = { '16:9': [16, 9], '1:1': [11, 11], '9:16': [8, 14] };
-    const tip = { '16:9': 'Wide video, for YouTube and screens', '1:1': 'Square video, for social feeds', '9:16': 'Tall video, for stories and reels' };
+    const tip = { '16:9': t('Wide video, for YouTube and screens'), '1:1': t('Square video, for social feeds'), '9:16': t('Tall video, for stories and reels') };
     $('#aspect').innerHTML = Object.keys(ASPECTS).map((k) => `<button type="button" data-v="${k}" aria-pressed="false" data-tip="${tip[k]}"><span class="ar-glyph" style="width:${glyph[k][0]}px;height:${glyph[k][1]}px"></span>${k}</button>`).join('');
   }
 
@@ -169,10 +172,10 @@ export class CreatePage {
   }
 
   _presets() {
-    const t = this.cfg.today;
+    const today = this.cfg.today;
     return this.state.source === 'landsat'
-      ? [['10 years', addDays(t, -3652)], ['20 years', addDays(t, -7305)], ['Since 1984', this.source.first_date]]
-      : [['6 months', addDays(t, -182)], ['1 year', addDays(t, -365)], ['2 years', addDays(t, -730)], ['3 years', addDays(t, -1095)]];
+      ? [[t('10 years'), addDays(today, -3652)], [t('20 years'), addDays(today, -7305)], [t('Since 1984'), this.source.first_date]]
+      : [[t('6 months'), addDays(today, -182)], [t('1 year'), addDays(today, -365)], [t('2 years'), addDays(today, -730)], [t('3 years'), addDays(today, -1095)]];
   }
 
   _renderPresets() {
@@ -186,7 +189,7 @@ export class CreatePage {
     const { area, namedAt } = this.state;
     const moved = distKm(area, namedAt) > Math.max(1, area.width_km * 0.6);
     $('#place-hint').innerHTML = `${area.lat.toFixed(4)}, ${area.lon.toFixed(4)} · `
-      + (moved ? '<span style="color:var(--warn)">You moved the box. Rename it?</span>' : 'drag the box to move it, a corner to resize');
+      + (moved ? `<span style="color:var(--warn)">${t('You moved the box. Rename it?')}</span>` : t('drag the box to move it, a corner to resize'));
   }
 
   /** Settings changed: refresh the preview (it ignores repeats). */
@@ -197,13 +200,21 @@ export class CreatePage {
   /** What must change before a run is possible, in plain words. */
   validate() {
     const s = this.state, src = this.source, lim = this.cfg.limits, errs = [];
-    if (s.area.lat < lim.min_lat || s.area.lat > lim.max_lat) errs.push(`This is too close to the pole. Move the box between ${-lim.min_lat}° south and ${lim.max_lat}° north.`);
-    if (!s.start || !s.end) return ['Pick a start and an end date.'];
-    if (s.start > s.end) errs.push('The start date is after the end date.');
-    if (s.start < src.first_date) errs.push(`${src.name} data starts in ${src.first_date.slice(0, 4)}. Pick a later start${src.key === 'sentinel-2' ? ', or switch to Landsat for older imagery' : ''}.`);
-    if (s.end > this.cfg.today) errs.push('The end date is in the future.');
+    if (s.area.lat < lim.min_lat || s.area.lat > lim.max_lat) errs.push(t('This is too close to the pole. Move the box between {south}° south and {north}° north.', { south: -lim.min_lat, north: lim.max_lat }));
+    if (!s.start || !s.end) return [t('Pick a start and an end date.')];
+    if (s.start > s.end) errs.push(t('The start date is after the end date.'));
+    if (s.start < src.first_date) {
+      const since = { name: src.name, year: src.first_date.slice(0, 4) };
+      errs.push(src.key === 'sentinel-2' ? t('{name} data starts in {year}. Pick a later start, or switch to Landsat for older imagery.', since)
+        : t('{name} data starts in {year}. Pick a later start.', since));
+    };
+    if (s.end > this.cfg.today) errs.push(t('The end date is in the future.'));
     const years = (new Date(s.end) - new Date(s.start)) / (365.25 * 864e5);
-    if (years > src.max_span_years + 0.01) errs.push(`${src.name} runs are limited to ${src.max_span_years} years. Shorten the time span${src.key === 'sentinel-2' ? ' or switch to Landsat' : ''}.`);
+    if (years > src.max_span_years + 0.01) {
+      const limit = { name: src.name, n: src.max_span_years };
+      errs.push(src.key === 'sentinel-2' ? t('{name} runs are limited to {n} years. Shorten the time span or switch to Landsat.', limit)
+        : t('{name} runs are limited to {n} years. Shorten the time span.', limit));
+    };
     return errs;
   }
 
@@ -324,7 +335,7 @@ export class CreatePage {
     $('#move-here').onclick = () => {
       const { lat, lon } = s.area;
       this.map.moveBoxHere();
-      toast('Box moved here.', { action: { label: 'Undo', onClick: () => {
+      toast(t('Box moved here.'), { action: { label: t('Undo'), onClick: () => {
         Object.assign(s.area, { lat, lon });
         this.map.update();
         this.map.fit();
@@ -349,7 +360,7 @@ export class CreatePage {
     const list = $('#results');
     if (!q) { list.hidden = true; return; }
     list.hidden = false;
-    list.innerHTML = '<li class="r-empty">Searching…</li>';
+    list.innerHTML = `<li class="r-empty">${t('Searching…')}</li>`;
     let data;
     try {
       data = await api.geocode(q);
@@ -359,11 +370,11 @@ export class CreatePage {
     }
     const items = data.results;
     if (!items.length) {
-      list.innerHTML = '<li class="r-empty">No places found. Try a town, suburb or street name, or coordinates.</li>';
+      list.innerHTML = `<li class="r-empty">${t('No places found. Try a town, suburb or street name, or coordinates.')}</li>`;
       return;
     }
-    list.innerHTML = items.map((it, i) => `<li><button type="button" data-i="${i}"><span class="r-name">${esc(it.name)}</span><span class="r-detail">${esc(it.kind === 'coordinates' ? it.detail : [it.kind, it.detail].filter(Boolean).join(' · '))}</span></button></li>`).join('')
-      + (items[0].kind === 'coordinates' ? '' : `<li class="r-credit">${esc(data.attribution)}</li>`);
+    list.innerHTML = items.map((it, i) => `<li><button type="button" data-i="${i}"><span class="r-name">${esc(it.name)}</span><span class="r-detail">${esc(it.kind === 'coordinates' ? tr(it.detail) : [tr(it.kind), it.detail].filter(Boolean).join(' · '))}</span></button></li>`).join('')
+      + (items[0].kind === 'coordinates' ? '' : `<li class="r-credit">${esc(tr(data.attribution))}</li>`);
     $$('button', list).forEach((b) => { b.onclick = () => this.pick(items[+b.dataset.i]); });
     $('button', list)?.focus();
   }
@@ -379,7 +390,7 @@ export class CreatePage {
     }
     $('#results').hidden = true;
     $('#q').value = '';
-    this.applyPlace({ name: it.kind === 'coordinates' ? `Area at ${it.name}` : it.name, area: { lat: it.lat, lon: it.lon, width_km: width } });
+    this.applyPlace({ name: it.kind === 'coordinates' ? t('Area at {where}', { where: it.name }) : it.name, area: { lat: it.lat, lon: it.lon, width_km: width } });
   }
 
   onShow() { this.map?.resize(); }

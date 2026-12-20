@@ -1,5 +1,7 @@
 // Small shared helpers: DOM lookup, icons, toast, formatting.
 
+import { lang, locale, t } from './i18n.js';
+
 export const $ = (s, r = document) => r.querySelector(s);
 export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
@@ -68,19 +70,28 @@ export function debounce(fn, ms) {
 }
 
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-export const fmtKm = (v) => (v < 10 ? v.toFixed(1) : Math.round(v).toString());
-export const fmtInt = (n) => n.toLocaleString('en-US');
-export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+export const fmtDec = (v, digits = 1) => v.toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+export const fmtKm = (v) => (v < 10 ? fmtDec(v) : Math.round(v).toString());
+export const fmtInt = (n) => n.toLocaleString(locale);
+const monthNames = (month) => Array.from({ length: 12 }, (_, i) => new Date(Date.UTC(2025, i, 1)).toLocaleDateString(locale, { month, timeZone: 'UTC' }));
+export const MONTHS = monthNames('long');
+// Three letters in English ("Sep", not "Sept"); in Czech June and July would both be "čer".
+const MONTHS_SHORT = lang === 'en' ? MONTHS.map((m) => m.slice(0, 3)) : monthNames('short');
+/** "2025-06" or "2025-06-12" as "Jun 2025", or "6/2025" in Czech (there "pro 2025" also means "for 2025"). */
+export const monthYear = (iso) => {
+  const y = iso.slice(0, 4), m = +iso.slice(5, 7);
+  return lang === 'cs' ? `${m}/${y}` : `${MONTHS_SHORT[m - 1]} ${y}`;
+};
 export const isoDate = (d) => d.toISOString().slice(0, 10);
 export const addDays = (iso, n) => isoDate(new Date(new Date(iso).getTime() + n * 864e5));
 
 export function seasonLabel(months) {
-  if (!months.length || months.length === 12) return 'All year';
+  if (!months.length || months.length === 12) return t('All year');
   const sorted = [...months].sort((a, b) => a - b);
   if (sorted.length === 1) return MONTHS[sorted[0] - 1];
   for (let s = 0; s < sorted.length; s++) {
     const run = sorted.map((_, k) => ((sorted[s] - 1 + k) % 12) + 1);
-    if (run.every((m) => sorted.includes(m))) return `${MONTHS[run[0] - 1].slice(0, 3)}–${MONTHS[run[run.length - 1] - 1].slice(0, 3)}`;
+    if (run.every((m) => sorted.includes(m))) return `${MONTHS_SHORT[run[0] - 1]}–${MONTHS_SHORT[run[run.length - 1] - 1]}`;
   }
-  return sorted.map((m) => MONTHS[m - 1].slice(0, 3)).join(', ');
+  return sorted.map((m) => MONTHS_SHORT[m - 1]).join(', ');
 }

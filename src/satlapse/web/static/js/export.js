@@ -2,6 +2,7 @@
 // (WebCodecs) encodes them, and mediabunny (MPL-2.0) puts them in an MP4 file.
 
 import { Output, Mp4OutputFormat, BufferTarget, CanvasSource, QUALITY_HIGH, canEncodeVideo } from '../vendor/mediabunny/mediabunny.min.mjs';
+import { t } from './i18n.js';
 
 const FPS = 30;
 
@@ -19,7 +20,7 @@ function loadImage(url) {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error('A picture for the video could not be loaded.'));
+    img.onerror = () => reject(new Error(t('A picture for the video could not be loaded.')));
     img.src = url;
   });
 }

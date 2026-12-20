@@ -88,9 +88,10 @@ class Geocoder:
         self._clock, self._sleep = clock, sleep
         self._last = -1e9
         self._lock = threading.Lock()
-        self._cache: OrderedDict[str, list[dict]] = OrderedDict()
+        self._cache: OrderedDict[tuple[str, str], list[dict]] = OrderedDict()
 
-    def search(self, q: str) -> list[dict]:
+    def search(self, q: str, lang: str = "en") -> list[dict]:
+        """Places called `q`, with their names in `lang` where OpenStreetMap has them."""
         q = " ".join(q.split())[:MAX_QUERY]
         if not q:
             return []
@@ -98,7 +99,7 @@ class Geocoder:
             lat, lon = coords
             return [{"name": f"{lat:.5f}, {lon:.5f}", "detail": "Coordinates", "label": q,
                      "lat": lat, "lon": lon, "kind": "coordinates", "bbox": None}]
-        key = q.casefold()
+        key = (q.casefold(), lang)
         with self._lock:
             if key in self._cache:
                 self._cache.move_to_end(key)
@@ -111,7 +112,7 @@ class Geocoder:
                 r = self.client.get(
                     self.url,
                     params={"q": q, "format": "jsonv2", "limit": 6, "addressdetails": 0},
-                    headers={"User-Agent": USER_AGENT, "Accept-Language": "en"},
+                    headers={"User-Agent": USER_AGENT, "Accept-Language": lang if lang == "en" else f"{lang},en;q=0.5"},
                 )
                 r.raise_for_status()
                 results = [_result(d) for d in r.json()]

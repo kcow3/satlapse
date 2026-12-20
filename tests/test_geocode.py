@@ -106,3 +106,11 @@ def test_empty_query():
     geo, calls, _ = make(lambda r: httpx.Response(200, json=[]))
     assert geo.search("   ") == []
     assert calls == []
+
+
+def test_names_come_in_the_language_asked_for():
+    geo, calls, _ = make(lambda r: httpx.Response(200, json=SAMPLE))
+    geo.search("prague")
+    geo.search("prague", "cs")  # not the English answer from the cache
+    geo.search("Prague", "cs")
+    assert [c.headers["Accept-Language"] for c in calls] == ["en", "cs,en;q=0.5"]

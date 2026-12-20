@@ -186,9 +186,9 @@ def create_app(settings: Settings | None = None, geocoder: Geocoder | None = Non
             return JSONResponse({"detail": str(e)}, status_code=400)
 
     @app.get("/api/geocode")
-    def geocode(q: str = Query(min_length=1, max_length=200)):
+    def geocode(q: str = Query(min_length=1, max_length=200), lang: str = Query(default="en", pattern="^[a-z]{2}$")):
         try:
-            return {"results": geo.search(q), "attribution": "Search by Nominatim, © OpenStreetMap contributors"}
+            return {"results": geo.search(q, lang), "attribution": "Search by Nominatim, © OpenStreetMap contributors"}
         except GeocodeError as e:
             return _error(str(e), 400 if isinstance(e, BadCoordinates) else 502)
 

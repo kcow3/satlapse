@@ -8,6 +8,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='7' width='26' height='18' rx='4' fill='none' stroke='%238ab4ff' stroke-width='2.4'/%3E%3Ccircle cx='23' cy='12.5' r='2.6' fill='%238ab4ff'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="/static/vendor/maplibre/maplibre-gl.css">
 <link rel="stylesheet" href="/static/css/app.css">
+<script type="module" src="/static/js/i18n.js"></script><!-- first: translates this page -->
 <script type="module" src="/static/js/app.js"></script>
 </head>
 <body>
@@ -29,6 +30,10 @@
     </nav>
     <div class="top-right">
       <a class="job-pill" id="job-pill" href="#studio" data-tip="Show the progress in the Studio" hidden><span class="dot"></span><span id="job-pill-text">Making timelapse</span></a>
+      <div class="seg lang" id="lang" role="group" aria-label="Language">
+        <button type="button" data-v="en" lang="en" aria-pressed="true" aria-label="English" data-tip="English">EN</button>
+        <button type="button" data-v="cs" lang="cs" aria-pressed="false" aria-label="Čeština" data-tip="Čeština">CZ</button>
+      </div>
       <button class="icon-btn" id="guide-btn" aria-label="How it works" data-tip="How it works"><i data-icon="help"></i></button>
       <button class="icon-btn" id="about-btn" aria-label="About and credits" data-tip="About and credits"><i data-icon="info"></i></button>
     </div>

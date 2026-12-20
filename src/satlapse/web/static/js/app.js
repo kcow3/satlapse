@@ -5,6 +5,7 @@ import { CreatePage } from './create.js';
 import { Estimate } from './estimate.js';
 import { initGuide, initHints } from './hints.js';
 import { History } from './history.js';
+import { lang, setLang, t, tr } from './i18n.js';
 import { Jobs } from './jobs.js';
 import { Places } from './places.js';
 import { Studio } from './studio.js';
@@ -18,9 +19,10 @@ class App {
     try {
       this.config = await api.config();
     } catch (e) {
-      document.querySelector('main').innerHTML = `<div class="empty"><h2>satlapse could not start</h2><p>${esc(e.message)}</p></div>`;
+      document.querySelector('main').innerHTML = `<div class="empty"><h2>${t('satlapse could not start')}</h2><p>${esc(e.message)}</p></div>`;
       return;
     }
+    this._translateConfig();
     $('#version').textContent = `v${this.config.version}`;
     this.jobs = new Jobs(this);
     this.places = new Places(this);
@@ -37,12 +39,34 @@ class App {
       if (j.status !== 'running' && j.kind === 'run') this.estimate.refresh(); // more passes are downloaded now
     });
     await this.jobs.init();
+    $$('#lang button').forEach((b) => { b.onclick = () => this.switchLang(b.dataset.v); });
     $('#about-btn').onclick = () => $('#about').showModal();
     $('#about-close').onclick = () => $('#about').close();
     window.addEventListener('hashchange', () => this.route());
     this.route();
     initHints();
     initGuide();
+  }
+
+  /** The names and explanations of satellites, frames and views come from the server, in English. */
+  _translateConfig() {
+    const { sources, modes, views } = this.config;
+    for (const x of [...sources, ...modes, ...views, ...views.map((v) => v.legend).filter(Boolean)]) {
+      for (const k of ['name', 'summary', 'explain', 'left', 'right']) if (x[k]) x[k] = tr(x[k]);
+    }
+  }
+
+  /** Load the page again in another language. Settings and frame choices are kept; an export would be lost. */
+  async switchLang(code) {
+    if (code === lang) return;
+    if (this.studio.exporting) {
+      toast(t('Wait for the export to finish, then change the language.'), { kind: 'info' });
+      return;
+    }
+    await this.studio.flushChoices();
+    this.create.saveNow();
+    setLang(code);
+    location.reload();
   }
 
   route() {

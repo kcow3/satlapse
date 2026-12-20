@@ -2,9 +2,10 @@
 
 import { api } from './api.js';
 import { waybackUrl } from './area.js';
-import { $, $$, esc, icon, toast, clamp, fmtInt, debounce, seasonLabel } from './ui.js';
+import { locale, runTitle, t, tr } from './i18n.js';
+import { $, $$, esc, icon, toast, clamp, fmtDec, fmtInt, fmtKm, debounce, monthYear, seasonLabel } from './ui.js';
 
-const STAGES = [['find', 'Finding satellite passes'], ['download', 'Downloading imagery'], ['check', 'Checking clouds'], ['frames', 'Making frames']];
+const STAGES = [['find', t('Finding satellite passes')], ['download', t('Downloading imagery')], ['check', t('Checking clouds')], ['frames', t('Making frames')]];
 const EXPORT_KEY = 'satlapse.export.v2';
 const OLD_EXPORT_KEY = 'satlapse.export.v1'; // from before smooth transitions were on by default
 const TITLE_MS = 1500;
@@ -15,26 +16,25 @@ const MIN_SHORT_SIDE = 600;
 const MAX_LONG_SIDE = 2000;
 const ASPECT = { '16:9': [16, 9], '1:1': [1, 1], '9:16': [9, 16] };
 const WHY = {
-  cloud: 'Cloud or shadow over the box',
-  core: 'A small, solid cloud',
-  gaps: 'The satellite did not see all of the box',
-  'same-day': 'Same day as a clearer pass',
-  you: 'Left out by you',
+  cloud: t('Cloud or shadow over the box'),
+  core: t('A small, solid cloud'),
+  gaps: t('The satellite did not see all of the box'),
+  'same-day': t('Same day as a clearer pass'),
+  you: t('Left out by you'),
 };
 const FORMAT_NAMES = { mp4: 'MP4', webp: 'WebP', gif: 'GIF', zip: 'ZIP' };
-const WHY_SHORT = { cloud: 'cloud', core: 'cloud', gaps: 'gaps', 'same-day': 'same day', you: 'by you' };
+const WHY_SHORT = { cloud: t('cloud'), core: t('cloud'), gaps: t('gaps'), 'same-day': t('same day'), you: t('by you') };
 
 const dateOf = (f) => new Date(`${f.date}T00:00:00Z`);
 // A blend covers a month ("2025-06") or a year ("2025"); its label is what the frame shows.
 const blendOf = (f) => (Array.isArray(f.blended) ? (f.id.length === 7 ? 'month' : 'year') : null);
-const shortDate = (f) => (blendOf(f) ? f.label : dateOf(f).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit', timeZone: 'UTC' }));
+const shortDate = (f) => (blendOf(f) === 'month' ? monthYear(f.id) : blendOf(f) ? f.label : dateOf(f).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: '2-digit', timeZone: 'UTC' }));
 const longDate = (f) => {
   const kind = blendOf(f);
   if (kind === 'year') return f.label;
-  return dateOf(f).toLocaleDateString('en-GB', { ...(kind ? {} : { day: 'numeric' }), month: 'long', year: 'numeric', timeZone: 'UTC' });
+  return dateOf(f).toLocaleDateString(locale, { ...(kind ? {} : { day: 'numeric' }), month: 'long', year: 'numeric', timeZone: 'UTC' });
 };
-const monthYear = (iso) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' });
-export const fmtBytes = (b) => (b < 1e6 ? `${Math.max(1, Math.round(b / 1e3))} KB` : `${(b / 1e6).toFixed(1)} MB`);
+export const fmtBytes = (b) => (b < 1e6 ? `${Math.max(1, Math.round(b / 1e3))} KB` : `${fmtDec(b / 1e6)} MB`);
 
 function scaleFactor(w, h) {
   let f = Math.max(1, Math.ceil(MIN_SHORT_SIDE / Math.min(w, h)));
@@ -131,17 +131,18 @@ export class Studio {
     $('#size').value = s.size;
     $('#fps').value = s.fps;
     $('#fps').style.setProperty('--fill', `${((s.fps - 1) / 11) * 100}%`); // the slider runs from 1 to 12
-    $('#fps-out').textContent = `${s.fps} frame${s.fps > 1 ? 's' : ''} per second`;
+    $('#fps-out').textContent = s.fps === 1 ? t('1 frame per second') : t('{n} frames per second', { n: s.fps });
     $('#xfade').checked = s.crossfade;
     $('#hold').checked = s.hold;
     let note = '';
     if (s.format === 'mp4' && typeof VideoEncoder === 'undefined') {
       note = this.app.config.features.ffmpeg
-        ? 'This browser cannot make MP4 videos, so satlapse will use FFmpeg on your computer instead.'
-        : 'This browser cannot make MP4 videos. Use a current Edge or Chrome, or pick WebP.';
+        ? t('This browser cannot make MP4 videos, so satlapse will use FFmpeg on your computer instead.')
+        : t('This browser cannot make MP4 videos. Use a current Edge or Chrome, or pick WebP.');
     } else if (s.format === 'gif' && (s.size !== '720' || s.crossfade)) {
-      const tips = [s.size !== '720' && 'use HD', s.crossfade && 'turn off smooth transitions'].filter(Boolean);
-      note = `GIFs get very large. To make it smaller, ${tips.join(' and ')}, or pick WebP.`;
+      note = s.size === '720' ? t('GIFs get very large. To make it smaller, turn off smooth transitions, or pick WebP.')
+        : !s.crossfade ? t('GIFs get very large. To make it smaller, use HD, or pick WebP.')
+          : t('GIFs get very large. To make it smaller, use HD and turn off smooth transitions, or pick WebP.');
     }
     $('#fmt-note').textContent = note;
     $('#fmt-note').hidden = !note;
@@ -195,8 +196,8 @@ export class Studio {
     this.live = true;
     this.frames = [];
     this._reveal();
-    $('#run-title').textContent = job.title;
-    $('#run-sub').textContent = 'Finding satellite passes…';
+    $('#run-title').textContent = runTitle(job.title);
+    $('#run-sub').textContent = t('Finding satellite passes…');
     this.renderStrip();
     this.renderProgress(job);
     this.draw();
@@ -213,9 +214,9 @@ export class Studio {
     const first = this.frames.findIndex((f) => f.include);
     this.cur = this.live ? Math.max(0, this.frames.length - 1) : Math.max(0, first);
     this._reveal();
-    $('#run-title').textContent = run.title;
+    $('#run-title').textContent = runTitle(run.title);
     $('#run-sub').textContent = this._subtitle(run);
-    $('#title-text').value = run.title;
+    $('#title-text').value = runTitle(run.title);
     $('#title-sub').value = this._span(run.config);
     const job = this.app.jobs.job;
     const redrawing = job?.kind === 'render' && job.status === 'running' && job.run_id === run.id;
@@ -243,8 +244,8 @@ export class Studio {
 
   _subtitle(run) {
     const c = run.config, a = c.area;
-    const season = c.months.length ? ` · ${seasonLabel(c.months)} only` : '';
-    return `${run.source.name} · ${this._span(c)}${season} · ${a.width_km < 10 ? a.width_km.toFixed(1) : Math.round(a.width_km)} km wide · ${a.aspect}`;
+    const season = c.months.length ? ` · ${t('{season} only', { season: seasonLabel(c.months) })}` : '';
+    return `${run.source.name} · ${this._span(c)}${season} · ${t('{km} km wide', { km: fmtKm(a.width_km) })} · ${a.aspect}`;
   }
 
   showFailure() {
@@ -252,8 +253,8 @@ export class Studio {
     const bad = run && !this.live && run.status !== 'done' && !run.frames.length;
     box.hidden = !bad;
     if (!bad) return;
-    const msg = run.status === 'cancelled' ? 'This run was cancelled before any frames were made.' : (run.error || 'This run failed.');
-    box.innerHTML = `${icon('warn')}<p>${esc(msg)}</p><button class="btn" type="button">${icon('map')}Change settings and try again</button>`;
+    const msg = run.status === 'cancelled' ? t('This run was cancelled before any frames were made.') : (tr(run.error) || t('This run failed.'));
+    box.innerHTML = `${icon('warn')}<p>${esc(msg)}</p><button class="btn" type="button">${icon('map')}${t('Change settings and try again')}</button>`;
     $('button', box).onclick = () => this.app.editRun(run.config);
   }
 
@@ -267,16 +268,16 @@ export class Studio {
     sel.value = run.config.view;
     const busy = this.app.jobs.running;
     sel.disabled = this.live || run.status !== 'done' || busy;
-    $('#view-pick').dataset.tip = this.live ? 'Choose another view once the timelapse is made'
-      : busy ? 'Wait for the current job to finish' : 'See plants, water or buildings more clearly. Nothing is downloaded again';
+    $('#view-pick').dataset.tip = this.live ? t('Choose another view once the timelapse is made')
+      : busy ? t('Wait for the current job to finish') : t('See plants, water or buildings more clearly. Nothing is downloaded again');
     const steady = $('#steady');
     steady.checked = !!run.config.steady;
     steady.disabled = sel.disabled;
-    steady.closest('.switch').dataset.tip = this.live ? 'You can change this once the timelapse is made'
-      : busy ? 'Wait for the current job to finish'
-        : 'Evens out brightness and colour from frame to frame, so the video does not flicker. Turn it off to see the pictures as the satellite took them';
+    steady.closest('.switch').dataset.tip = this.live ? t('You can change this once the timelapse is made')
+      : busy ? t('Wait for the current job to finish')
+        : t('Evens out brightness and colour from frame to frame, so the video does not flicker. Turn it off to see the pictures as the satellite took them');
     const v = views.find((x) => x.key === run.config.view) || views[0];
-    $('#run-view-name').textContent = `What you are looking at: ${v.name}`;
+    $('#run-view-name').textContent = t('What you are looking at: {view}', { view: v.name });
     $('#run-view-text').innerHTML = v.explain; // trusted text from the app's own config
     $('#run-view-legend').hidden = !v.legend;
     if (v.legend) {
@@ -310,11 +311,11 @@ export class Studio {
     this.app.history?.refresh();
     this.app.estimate?.updateMake();
     if (j.status === 'done') {
-      toast(j.result.changed === 'view' ? `Showing as ${name}. Exports from now on use this view.`
-        : j.result.steady ? 'Light evened out. Exports from now on use it.' : 'Showing the pictures as the satellite took them.');
+      toast(j.result.changed === 'view' ? t('Showing as {view}. Exports from now on use this view.', { view: name })
+        : j.result.steady ? t('Light evened out. Exports from now on use it.') : t('Showing the pictures as the satellite took them.'));
       if (here) this._reopen(j.run_id);
     } else {
-      toast(j.status === 'cancelled' ? 'Cancelled. The frames are as they were.' : (j.error || 'The frames could not be redrawn.'),
+      toast(j.status === 'cancelled' ? t('Cancelled. The frames are as they were.') : (tr(j.error) || t('The frames could not be redrawn.')),
         { kind: j.status === 'cancelled' ? 'info' : 'error' });
       if (here) { this.renderProgress(null); this._syncView(); }
     }
@@ -348,7 +349,7 @@ export class Studio {
     $$('#mode-seg button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === this.mode));
     const btn = $('#mode-seg button[data-v=compare]');
     btn.disabled = !this._canCompare();
-    btn.dataset.tip = btn.disabled ? 'Needs two frames in the video' : 'Slide between two dates';
+    btn.dataset.tip = btn.disabled ? t('Needs two frames in the video') : t('Slide between two dates');
     $('#cmp').hidden = !cmp;
     $('#player').hidden = cmp;
     $('#controls').hidden = cmp || !this.frames.length;
@@ -373,7 +374,7 @@ export class Studio {
     if (this.mode !== 'compare' || !this.run) return;
     const byId = (id) => this.frames.find((f) => f.id === id);
     const when = $('#frame-box').clientWidth < 400 ? shortDate : longDate;
-    for (const [side, f, word] of [['a', byId($('#cmp-sel-a').value), 'Before'], ['b', byId($('#cmp-sel-b').value), 'After']]) {
+    for (const [side, f, word] of [['a', byId($('#cmp-sel-a').value), t('Before')], ['b', byId($('#cmp-sel-b').value), t('After')]]) {
       const c = $(`#cmp-${side}`), ctx = c.getContext('2d');
       ctx.fillStyle = '#000';
       ctx.fillRect(0, 0, c.width, c.height);
@@ -417,14 +418,15 @@ export class Studio {
     this.app.estimate?.updateMake();
     if (j.status === 'done') {
       const kept = j.result?.stats?.kept ?? 0;
-      const unit = { monthly: 'months', yearly: 'years' }[j.result?.mode] || 'frames';
-      toast(`Timelapse ready: ${kept} clear ${unit}. Check them, then export.`, mine || page ? {} : { action: { label: 'Open', onClick: () => { location.hash = `#studio/${j.run_id}`; } } });
+      const ready = { monthly: t('Timelapse ready: {n} clear months. Check them, then export.', { n: kept }), yearly: t('Timelapse ready: {n} clear years. Check them, then export.', { n: kept }) }[j.result?.mode]
+        || t('Timelapse ready: {n} clear frames. Check them, then export.', { n: kept });
+      toast(ready, mine || page ? {} : { action: { label: t('Open'), onClick: () => { location.hash = `#studio/${j.run_id}`; } } });
       if (mine) { this.live = false; this.open(j.run_id); }
     } else if (j.status === 'cancelled') {
-      toast('Cancelled. Imagery downloaded so far is kept, so trying again is quicker.', { kind: 'info' });
+      toast(t('Cancelled. Imagery downloaded so far is kept, so trying again is quicker.'), { kind: 'info' });
       if (mine) { this.live = false; if (j.run_id) this.open(j.run_id); else location.hash = '#create'; }
     } else {
-      toast(j.error || 'The timelapse could not be made.', { kind: 'error' });
+      toast(tr(j.error) || t('The timelapse could not be made.'), { kind: 'error' });
       if (mine) {
         this.live = false;
         if (j.run_id) this.open(j.run_id);
@@ -436,7 +438,7 @@ export class Studio {
   _failedNoRun(j) {
     const box = $('#failed');
     box.hidden = false;
-    box.innerHTML = `${icon('warn')}<p>${esc(j.error || 'The timelapse could not be made.')}</p><a class="btn" href="#create">${icon('map')}Back to the map</a>`;
+    box.innerHTML = `${icon('warn')}<p>${esc(tr(j.error) || t('The timelapse could not be made.'))}</p><a class="btn" href="#create">${icon('map')}${t('Back to the map')}</a>`;
   }
 
   renderProgress(j) {
@@ -445,11 +447,11 @@ export class Studio {
     $('#controls').hidden = !this.frames.length || this.mode === 'compare';
     if (card.hidden) return;
     if (j.kind === 'render') {
-      const name = j.title.match(/\(([^)]+)\)$/)?.[1] || 'another view'; // the job's title ends with what changes
-      const doing = j.stage === 'light' ? 'Comparing the light of the frames' : 'Redrawing frames from the downloaded imagery';
+      const name = j.title.match(/\(([^)]+)\)$/)?.[1] || ''; // the job's title ends with what changes
+      const doing = j.stage === 'light' ? t('Comparing the light of the frames') : t('Redrawing frames from the downloaded imagery');
       $('#stages').innerHTML = `<li class="active"><span class="s-ico"></span><span>${doing}</span><span>${j.total ? `${fmtInt(j.done)} / ${fmtInt(j.total)}` : ''}</span></li>`;
       $('#prog-bar').style.width = `${j.percent}%`;
-      $('#prog-title').textContent = { 'steady light on': 'Evening out the light', 'steady light off': 'Bringing back the original light' }[name] || `Showing as ${name}`;
+      $('#prog-title').textContent = { 'steady light on': t('Evening out the light'), 'steady light off': t('Bringing back the original light') }[name] || t('Showing as {view}', { view: tr(name) });
       return;
     }
     if (this._prog?.job !== j.id) this._prog = { job: j.id, passes: 0, downloaded: false };
@@ -459,20 +461,20 @@ export class Studio {
     const at = STAGES.findIndex(([k]) => k === j.stage);
     const passes = p.passes || this.run?.stats?.passes;
     const counts = {
-      find: passes ? `${fmtInt(passes)} found` : '',
-      download: j.stage === 'download' ? `${fmtInt(j.done)} / ${fmtInt(j.total)}` : at > 1 ? (p.downloaded ? 'done' : 'already downloaded') : '',
-      check: j.stage === 'check' ? `${fmtInt(j.done)} / ${fmtInt(j.total)}` : at > 2 ? j.message : '', // "41 clear"
+      find: passes ? t('{n} found', { n: passes }) : '',
+      download: j.stage === 'download' ? `${fmtInt(j.done)} / ${fmtInt(j.total)}` : at > 1 ? (p.downloaded ? t('done') : t('already downloaded')) : '',
+      check: j.stage === 'check' ? `${fmtInt(j.done)} / ${fmtInt(j.total)}` : at > 2 ? tr(j.message) : '', // "41 clear"
       frames: j.stage === 'frames' ? `${fmtInt(j.done)} / ${fmtInt(j.total)}` : '',
     };
     const blends = (this.run?.config?.mode || 'dates') !== 'dates';
     $('#stages').innerHTML = STAGES.map(([k, label], i) => {
-      if (k === 'check' && blends) label = 'Blending passes and checking clouds';
-      if (k === 'frames' && this.run?.config?.steady) label = 'Evening out the light and making frames';
+      if (k === 'check' && blends) label = t('Blending passes and checking clouds');
+      if (k === 'frames' && this.run?.config?.steady) label = t('Evening out the light and making frames');
       const cls = i < at ? 'done' : i === at ? 'active' : '';
       return `<li class="${cls}"><span class="s-ico"></span><span>${label}</span><span>${i <= at ? esc(counts[k] || '') : ''}</span></li>`;
     }).join('');
     $('#prog-bar').style.width = `${j.percent}%`;
-    $('#prog-title').textContent = j.message === 'Cancelling…' ? 'Cancelling…' : 'Making your timelapse';
+    $('#prog-title').textContent = j.message === 'Cancelling…' ? t('Cancelling…') : t('Making your timelapse');
   }
 
   _addFrames(list) {
@@ -634,14 +636,14 @@ export class Studio {
     scrub.max = Math.max(0, list.length - 1);
     scrub.value = Math.max(0, pos);
     scrub.style.setProperty('--fill', `${list.length > 1 ? (Math.max(0, pos) / (list.length - 1)) * 100 : 0}%`);
-    $('#readout').innerHTML = list.length && f ? `<b>${pos + 1}</b> / ${list.length}<span class="rd-date"> · ${esc(longDate(f))}</span>` : (this.live ? 'Frames appear here as they are made' : 'No frames');
-    const label = this.playing ? 'Pause' : 'Play', play = $('#play');
+    $('#readout').innerHTML = list.length && f ? `<b>${pos + 1}</b> / ${list.length}<span class="rd-date"> · ${esc(longDate(f))}</span>` : (this.live ? t('Frames appear here as they are made') : t('No frames'));
+    const label = this.playing ? t('Pause') : t('Play'), play = $('#play');
     // Only on a change: this runs on every screen refresh, and replacing the icon between
     // press and release would swallow the click.
     if (play.getAttribute('aria-label') !== label) {
       play.setAttribute('aria-label', label);
-      play.dataset.tip = `${label} (Space)`;
-      play.innerHTML = icon(label.toLowerCase(), 'fill');
+      play.dataset.tip = this.playing ? t('Pause (Space)') : t('Play (Space)');
+      play.innerHTML = icon(this.playing ? 'pause' : 'play', 'fill');
     }
   }
 
@@ -733,8 +735,8 @@ export class Studio {
   }
 
   why(f) {
-    if (f.include) return f.keep ? '' : 'by you';
-    return f.keep ? 'by you' : WHY_SHORT[f.why] || '';
+    if (f.include) return f.keep ? '' : WHY_SHORT.you;
+    return f.keep ? WHY_SHORT.you : WHY_SHORT[f.why] || '';
   }
 
   renderStrip() {
@@ -745,17 +747,19 @@ export class Studio {
     const w = Math.round(clamp(64 * ar, 70, 112));
     strip.classList.toggle('narrow', w < 100);
     if (!list.length) {
-      const why = this.live ? 'Frames appear here as they are made.'
-        : !this.frames.length ? 'No frames were made.'
-          : this.filter === 'out' ? 'No frames are left out.' : 'No frames are in the video. Pick “All” and tick the frames you want.';
+      const why = this.live ? t('Frames appear here as they are made.')
+        : !this.frames.length ? t('No frames were made.')
+          : this.filter === 'out' ? t('No frames are left out.') : t('No frames are in the video. Pick “All” and tick the frames you want.');
       strip.innerHTML = `<p class="hint" style="padding:16px 4px">${why}</p>`;
     } else {
       strip.innerHTML = list.map((f) => {
         const i = this.frames.indexOf(f);
-        const label = `${longDate(f)}: ${f.include ? 'in the video' : 'left out'}. ${f.reason}`;
+        const reason = tr(f.reason);
+        const label = `${longDate(f)}: ${f.include ? t('in the video') : t('left out')}. ${reason}`;
+        const tick = { date: shortDate(f), reason };
         return `<div class="thumb${f.include ? '' : ' out'}" data-i="${i}" style="width:${w}px">
-          <button class="thumb-hit" type="button" aria-label="${esc(label)}" data-tip="${esc(f.reason)}"><img src="${this.url(f, 'thumb')}" alt="" loading="lazy" decoding="async"><span class="t-label"><span>${esc(shortDate(f))}</span><em>${esc(this.why(f))}</em></span></button>
-          <button class="inc" type="button" ${this.live ? 'hidden' : ''} aria-pressed="${f.include}" aria-label="${f.include ? 'Leave out' : 'Put back'} ${esc(shortDate(f))}" data-tip="${f.include ? 'In the video. Click to leave it out' : `Left out: ${esc(f.reason)}. Click to put it back`}">${icon(f.include ? 'check' : 'x', 'sm')}</button>
+          <button class="thumb-hit" type="button" aria-label="${esc(label)}" data-tip="${esc(reason)}"><img src="${this.url(f, 'thumb')}" alt="" loading="lazy" decoding="async"><span class="t-label"><span>${esc(shortDate(f))}</span><em>${esc(this.why(f))}</em></span></button>
+          <button class="inc" type="button" ${this.live ? 'hidden' : ''} aria-pressed="${f.include}" aria-label="${esc(f.include ? t('Leave out {date}', tick) : t('Put back {date}', tick))}" data-tip="${esc(f.include ? t('In the video. Click to leave it out') : t('Left out: {reason}. Click to put it back', tick))}">${icon(f.include ? 'check' : 'x', 'sm')}</button>
         </div>`;
       }).join('');
     }
@@ -800,7 +804,7 @@ export class Studio {
       await api.chooseFrames(id, include);
     } catch (e) {
       if (this.run?.id === id) this.pending = { ...include, ...this.pending }; // sent again with the next change
-      toast(`Your frame choices were not saved: ${e.message}`, { kind: 'error' });
+      toast(t('Your frame choices were not saved: {error}', { error: e.message }), { kind: 'error' });
     }
   }
 
@@ -840,23 +844,22 @@ export class Studio {
     const run = this.run;
     if (!run) return;
     const c = run.config, a = c.area, g = run.grid, st = run.stats || {};
-    const km = (v) => (v < 10 ? v.toFixed(1) : Math.round(v));
     const [ra, rb] = ASPECT[a.aspect];
     const inc = this.frames.filter((f) => f.include).length;
     const mode = this.app.config.modes.find((m) => m.key === c.mode)?.name || c.mode;
     const rows = [
-      ['Satellite', `${run.source.name}, ${run.source.resolution_m} m pixels`],
-      ['Area', `${km(a.width_km)} × ${km((a.width_km * rb) / ra)} km (${a.aspect})`],
-      ['Image size', `${fmtInt(g.width)} × ${fmtInt(g.height)} px`],
-      ['Time span', `${c.start} to ${c.end}`],
-      ['Season', seasonLabel(c.months)],
-      ['Frames', mode],
-      ['Passes found', st.passes != null ? fmtInt(st.passes) : '–'],
-      ['In the video', `${fmtInt(inc)} of ${fmtInt(this.frames.length)}`],
+      [t('Satellite'), t('{name}, {res} m pixels', { name: run.source.name, res: run.source.resolution_m })],
+      [t('Area'), `${fmtKm(a.width_km)} × ${fmtKm((a.width_km * rb) / ra)} km (${a.aspect})`],
+      [t('Image size'), `${fmtInt(g.width)} × ${fmtInt(g.height)} px`],
+      [t('Time span'), t('{start} to {end}', { start: c.start, end: c.end })],
+      [t('Season'), seasonLabel(c.months)],
+      [t('Frames'), mode],
+      [t('Passes found'), st.passes != null ? fmtInt(st.passes) : '–'],
+      [t('In the video'), t('{some} of {all}', { some: inc, all: this.frames.length })],
     ];
-    if (st.seconds != null) rows.push(['Made in', `${Math.round(st.seconds)} s (${fmtInt(st.downloaded)} downloaded, ${fmtInt(st.cached)} already here)`]);
+    if (st.seconds != null) rows.push([t('Made in'), t('{s} s ({new} downloaded, {old} already here)', { s: Math.round(st.seconds), new: st.downloaded, old: st.cached })]);
     const failed = Object.keys(st.failed || {}).length;
-    if (failed) rows.push(['Could not download', `${failed} pass${failed > 1 ? 'es' : ''}`]);
+    if (failed) rows.push([t('Could not download'), failed === 1 ? t('1 pass') : t('{n} passes', { n: failed })]);
     $('#run-kv').innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join('');
 
     const out = this.frames.filter((f) => !f.include);
@@ -864,11 +867,11 @@ export class Studio {
     for (const f of out) { const k = f.keep ? 'you' : f.why || 'cloud'; counts[k] = (counts[k] || 0) + 1; }
     const added = this.frames.filter((f) => f.include && !f.keep).length;
     const groups = Object.entries(WHY).filter(([k]) => counts[k]).map(([k, label]) => [label, counts[k]]);
-    if (added) groups.push(['Put back by you', added]);
+    if (added) groups.push([t('Put back by you'), added]);
     const max = Math.max(1, ...groups.map(([, n]) => n));
     $('#reasons').innerHTML = groups.length
       ? groups.map(([k, n]) => `<div class="reason"><span>${esc(k)}</span><span class="n">${n}</span><div class="bar"><i style="width:${(n / max) * 100}%"></i></div></div>`).join('')
-      : '<p class="hint">Every frame is in the video.</p>';
+      : `<p class="hint">${t('Every frame is in the video.')}</p>`;
   }
 
   // ------------------------------------------------------------ export
@@ -894,16 +897,16 @@ export class Studio {
     const busy = this.live || !run || run.status !== 'done';
     const [w, h] = run ? this.outputSize() : [0, 0];
     const secs = n / this.settings.fps + ($('#title-on').checked ? TITLE_MS / 1000 : 0) + (this.settings.hold && n ? HOLD_MS / 1000 : 0);
-    $('#export-summary').textContent = this.live ? 'Waiting for frames…' : run ? `${fmtInt(n)} frames · ${w} × ${h}` : '';
-    $('#export-len').textContent = busy ? '' : `${secs.toFixed(1)} s`;
+    $('#export-summary').textContent = this.live ? t('Waiting for frames…') : run ? `${n === 1 ? t('1 frame') : t('{n} frames', { n })} · ${w} × ${h}` : '';
+    $('#export-len').textContent = busy ? '' : `${fmtDec(secs)} s`;
     if (!this.exporting) {
-      $('#export-label').textContent = `Export ${FORMAT_NAMES[this.settings.format]}`;
+      $('#export-label').textContent = t('Export {format}', { format: FORMAT_NAMES[this.settings.format] });
       $('#export').disabled = !n || busy || this.app.jobs.running;
-      $('#export-tip').dataset.tip = this.app.jobs.running ? 'Wait for the current job to finish'
-        : !n ? 'No frames are in the video. Tick at least one' : 'Make the file. You can then download it';
+      $('#export-tip').dataset.tip = this.app.jobs.running ? t('Wait for the current job to finish')
+        : !n ? t('No frames are in the video. Tick at least one') : t('Make the file. You can then download it');
       $('#zip').disabled = !n || busy || this.app.jobs.running;
     }
-    const sizes = { 1080: 'Full HD', 720: 'HD', orig: 'Original pixels' };
+    const sizes = { 1080: 'Full HD', 720: 'HD', orig: t('Original pixels') };
     if (run) $$('#size option').forEach((o) => { const [ow, oh] = this.outputSize(o.value); o.textContent = `${sizes[o.value]} (${ow} × ${oh})`; });
   }
 
@@ -928,12 +931,12 @@ export class Studio {
       const mod = await import('./export.js').catch(() => null);
       if (mod && await mod.canMakeMp4(w, h)) encode = mod.encodeMp4;
       else if (this.app.config.features.ffmpeg) cfg.encoder = 'ffmpeg';
-      else return toast('This browser cannot make MP4 videos. Use a current Edge or Chrome, or export WebP.', { kind: 'error' });
+      else return toast(t('This browser cannot make MP4 videos. Use a current Edge or Chrome, or export WebP.'), { kind: 'error' });
     }
     this.exporting = { format, run: run.id, cancelled: false, encode };
     this.ready = null;
     this._showReady();
-    this._exportUi(true, format === 'zip' ? 'Packing frames…' : 'Preparing pictures…', 0);
+    this._exportUi(true, format === 'zip' ? t('Packing frames…') : t('Preparing pictures…'), 0);
     try {
       await this.app.jobs.startExport(run.id, cfg);
     } catch (e) {
@@ -948,23 +951,23 @@ export class Studio {
     if (!ex) { this.updateSummary(); return; } // another tab's export
     const share = ex.encode ? 0.4 : 1;
     if (j.status === 'running') {
-      const what = j.stage === 'encode' ? 'Encoding MP4 with FFmpeg…' : ex.format === 'zip' ? 'Packing frames…' : `Preparing pictures (${j.done} / ${j.total})…`;
+      const what = j.stage === 'encode' ? t('Encoding MP4 with FFmpeg…') : ex.format === 'zip' ? t('Packing frames…') : t('Preparing pictures ({done} / {total})…', { done: j.done, total: j.total });
       this._exportUi(true, what, j.percent * share);
       return;
     }
     if (j.status !== 'done') {
       this.exporting = null;
       this._exportUi(false);
-      if (j.status === 'failed') toast(j.error || 'The export failed.', { kind: 'error' });
-      else toast('Export cancelled.', { kind: 'info' });
+      if (j.status === 'failed') toast(tr(j.error) || t('The export failed.'), { kind: 'error' });
+      else toast(t('Export cancelled.'), { kind: 'info' });
       return;
     }
     let name = j.result.name;
     try {
       if (ex.encode) {
-        const blob = await ex.encode(j.result, (done, total) => this._exportUi(true, `Encoding MP4 in your browser (${done} / ${total})…`, 40 + 55 * (done / total)), () => ex.cancelled);
+        const blob = await ex.encode(j.result, (done, total) => this._exportUi(true, t('Encoding MP4 in your browser ({done} / {total})…', { done, total }), 40 + 55 * (done / total)), () => ex.cancelled);
         if (!blob) throw Object.assign(new Error('Cancelled'), { cancelled: true });
-        this._exportUi(true, 'Saving…', 97);
+        this._exportUi(true, t('Saving…'), 97);
         await api.uploadExport(ex.run, name, blob);
       }
       this.exporting = null;
@@ -975,13 +978,13 @@ export class Studio {
       if (here && this.app.page === 'studio') {
         if (document.activeElement === $('#export')) $('#ready-dl').focus({ preventScroll: true }); // Enter downloads, and screen readers say it is ready
         $('#ready').scrollIntoView({ block: 'nearest' });
-      } else toast(this._readyTitle(name), { action: { label: 'Open', onClick: () => { location.hash = `#studio/${ex.run}`; } } });
+      } else toast(this._readyTitle(name), { action: { label: t('Open'), onClick: () => { location.hash = `#studio/${ex.run}`; } } });
     } catch (e) {
       this.exporting = null;
       this._exportUi(false);
       api.dropPictures(ex.run).catch(() => {}); // the pictures it was made from
-      if (e.cancelled) toast('Export cancelled.', { kind: 'info' });
-      else toast(`The MP4 could not be made: ${e.message}`, { kind: 'error' });
+      if (e.cancelled) toast(t('Export cancelled.'), { kind: 'info' });
+      else toast(t('The MP4 could not be made: {error}', { error: e.message }), { kind: 'error' });
     }
   }
 
@@ -996,15 +999,15 @@ export class Studio {
     $('#export-status').hidden = !on;
     $('#export-status').textContent = text;
     $('i', $('#export-bar')).style.width = `${percent}%`;
-    if (on) $('#export-tip').dataset.tip = 'Stop this export';
-    $('#export-label').textContent = on ? 'Cancel export' : `Export ${FORMAT_NAMES[this.settings.format]}`;
+    if (on) $('#export-tip').dataset.tip = t('Stop this export');
+    $('#export-label').textContent = on ? t('Cancel export') : t('Export {format}', { format: FORMAT_NAMES[this.settings.format] });
     $('#zip').disabled = on;
     if (on) $('#export').disabled = false;
     else this.updateSummary();
     this._showReady();
   }
 
-  _readyTitle(name) { return name.endsWith('.zip') ? 'Your frames are ready' : `Your ${FORMAT_NAMES[name.split('.').pop()]} is ready`; }
+  _readyTitle(name) { return name.endsWith('.zip') ? t('Your frames are ready') : t('Your {format} is ready', { format: FORMAT_NAMES[name.split('.').pop()] }); }
 
   /** The finished file with a big Download button. It stays until it is closed or a new export starts. */
   _showReady() {
@@ -1034,8 +1037,8 @@ export class Studio {
     $('#exports').innerHTML = list.map((x) => {
       const kind = x.name.split('.').pop();
       return `<li>${icon(kind === 'zip' ? 'archive' : 'film', 'sm')}<span class="x-name" data-tip="${esc(x.name)}">${esc(x.name)}</span><span class="x-size">${FORMAT_NAMES[kind] || kind} · ${fmtBytes(x.bytes)}</span>
-        <a class="icon-btn" href="${x.url}?download=1" aria-label="Download ${esc(x.name)}" data-tip="Download">${icon('download', 'sm')}</a>
-        <button class="icon-btn" type="button" data-del="${esc(x.name)}" aria-label="Delete ${esc(x.name)}" data-tip="Delete this file">${icon('trash', 'sm')}</button></li>`;
+        <a class="icon-btn" href="${x.url}?download=1" aria-label="${esc(t('Download {name}', { name: x.name }))}" data-tip="${t('Download')}">${icon('download', 'sm')}</a>
+        <button class="icon-btn" type="button" data-del="${esc(x.name)}" aria-label="${esc(t('Delete {name}', { name: x.name }))}" data-tip="${t('Delete this file')}">${icon('trash', 'sm')}</button></li>`;
     }).join('');
   }
 
@@ -1043,7 +1046,7 @@ export class Studio {
     const b = e.target.closest('[data-del]');
     if (!b || !this.run) return;
     const name = b.dataset.del;
-    if (!confirm(`Delete ${name}? This cannot be undone.`)) return;
+    if (!confirm(t('Delete {name}? This cannot be undone.', { name }))) return;
     try {
       await api.deleteExport(this.run.id, name);
       await this.refreshExports();

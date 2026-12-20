@@ -2,6 +2,7 @@
 // Listeners get every snapshot; new frames arrive in snapshot.frames as they are made.
 
 import { api } from './api.js';
+import { t } from './i18n.js';
 import { $ } from './ui.js';
 
 export class Jobs {
@@ -80,7 +81,7 @@ export class Jobs {
     const pill = $('#job-pill');
     pill.hidden = !j || j.status !== 'running';
     if (pill.hidden) return;
-    const what = { export: 'Exporting', render: 'Redrawing frames' }[j.kind] || 'Making timelapse';
+    const what = { export: t('Exporting'), render: t('Redrawing frames') }[j.kind] || t('Making timelapse');
     $('#job-pill-text').textContent = `${what} · ${Math.round(j.percent)}%`;
     pill.href = j.run_id ? `#studio/${j.run_id}` : '#studio';
   }

@@ -3,7 +3,8 @@
 
 import * as maplibregl from '/static/vendor/maplibre/maplibre-gl.mjs';
 import { bbox, clampWidth, ASPECTS, pixels } from './area.js';
-import { clamp, fmtKm, fmtInt } from './ui.js';
+import { t } from './i18n.js';
+import { clamp, fmtKm } from './ui.js';
 
 const ACCENT = '#8ab4ff';
 
@@ -82,7 +83,7 @@ export class AreaMap {
     this.corners = ['nw', 'ne', 'se', 'sw'].map((c) => {
       const el = document.createElement('div');
       el.className = `handle ${c === 'nw' || c === 'se' ? 'nwse' : 'nesw'}`;
-      el.dataset.tip = 'Drag to resize';
+      el.dataset.tip = t('Drag to resize');
       const mk = new maplibregl.Marker({ element: el, draggable: true }).setLngLat([0, 0]).addTo(m);
       mk.on('drag', () => {
         const a = this.opts.area();
@@ -98,7 +99,7 @@ export class AreaMap {
     });
     const cel = document.createElement('div');
     cel.className = 'center-dot';
-    cel.dataset.tip = 'Drag to move';
+    cel.dataset.tip = t('Drag to move');
     this.center = new maplibregl.Marker({ element: cel, draggable: true }).setLngLat([0, 0]).addTo(m);
     this.center.on('drag', () => {
       const a = this.opts.area();
@@ -194,7 +195,7 @@ export class AreaMap {
     const soft = Math.min(w, h) < 150;
     const el = this.label.getElement();
     el.classList.toggle('warn', soft);
-    el.innerHTML = `${fmtKm(a.width_km)} × ${fmtKm(a.width_km / ASPECTS[a.aspect])} km<span class="sep">|</span>${fmtInt(w)} × ${fmtInt(h)} px at ${res} m${soft ? '<span class="sep">|</span>soft' : ''}`;
+    el.innerHTML = `${fmtKm(a.width_km)} × ${fmtKm(a.width_km / ASPECTS[a.aspect])} km<span class="sep">|</span>${t('{w} × {h} px at {res} m', { w, h, res })}${soft ? `<span class="sep">|</span>${t('soft')}` : ''}`;
   }
 
   fit(animate = true) {
