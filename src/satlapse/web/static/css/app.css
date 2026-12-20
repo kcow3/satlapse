@@ -288,6 +288,7 @@ details.adv .adv-body { display: grid; gap: 14px; padding-bottom: 16px; }
 .tool-btn:hover { color: var(--text); }
 .ar-glyph { display: inline-block; border: 1.6px solid currentColor; border-radius: 2px; }
 .basemap { position: absolute; left: 14px; bottom: 46px; z-index: 3; }
+.move-here { position: absolute; left: 50%; bottom: 46px; transform: translateX(-50%); z-index: 3; box-shadow: var(--shadow); }
 .map-zoom { position: absolute; right: 14px; bottom: 46px; z-index: 3; display: grid; border-radius: var(--r); overflow: hidden; border: 1px solid var(--line-2); background: rgba(16, 19, 24, .92); box-shadow: var(--shadow); }
 .map-zoom button { width: 38px; height: 36px; border: 0; background: transparent; color: var(--muted); display: grid; place-items: center; }
 .map-zoom button + button { border-top: 1px solid var(--line); }
@@ -493,6 +494,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .6); }
   .map-tools { top: 70px; right: 10px; }
   .map-search { top: 10px; left: 10px; width: calc(100% - 20px); }
   .basemap { left: 10px; bottom: 62px; }
+  .move-here { left: auto; right: 10px; bottom: 62px; transform: none; }
   .map-zoom { display: none; }
 
   #page-studio { grid-template-columns: 1fr; }

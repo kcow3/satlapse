@@ -8,6 +8,8 @@
   default. The date stays readable: it switches halfway instead of fading.
 - **See it sharper:** a link in Compare that opens the same place in Esri World Imagery Wayback,
   a free website with much sharper pictures to swipe between.
+- **Move box here:** after you move the map away from the box, one click brings the box to the
+  middle of the map.
 
 ## 0.1.0 (2026-12-19)
 

@@ -130,6 +130,7 @@
           <button type="button" data-v="streets" aria-pressed="true" data-tip="Dark street map">Streets</button>
           <button type="button" data-v="satellite" aria-pressed="false" data-tip="A 2016 satellite picture, only to help you find your way. Your video uses the dates you pick">Satellite</button>
         </div>
+        <button class="btn btn-primary move-here" id="move-here" type="button" data-tip="Brings the blue box to the middle of the map" hidden><i data-icon="target"></i>Move box here</button>
         <div class="map-zoom">
           <button type="button" id="zin" aria-label="Zoom in" data-tip="Zoom in"><i data-icon="plus"></i></button>
           <button type="button" id="zout" aria-label="Zoom out" data-tip="Zoom out"><i data-icon="minus"></i></button>
@@ -322,7 +323,7 @@
   <div class="dlg-body">
     <p>satlapse turns free satellite images of any place into a timelapse video.</p>
     <ol class="steps">
-      <li><i data-icon="map"></i><div><b>Frame a place</b><p>Search for it, then drag the blue box over what you want to film. Drag a corner to resize.</p></div></li>
+      <li><i data-icon="map"></i><div><b>Frame a place</b><p>Search for it, then drag the blue box over what you want to film. Drag a corner to resize. Moved the map? <b>Move box here</b> brings the box along.</p></div></li>
       <li><i data-icon="clock"></i><div><b>Pick a satellite and dates</b><p>Sentinel-2 for detail in recent years. Landsat for change since 1984.</p></div></li>
       <li><i data-icon="sparkle"></i><div><b>Make the timelapse</b><p>Cloudy days are left out for you. The preview shows how long it will take.</p></div></li>
       <li><i data-icon="download"></i><div><b>Check and export</b><p>Untick frames you don’t like, then save a video to share.</p></div></li>

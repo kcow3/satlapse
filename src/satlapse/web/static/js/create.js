@@ -3,7 +3,7 @@
 import { api } from './api.js';
 import { AreaMap } from './map.js';
 import { ASPECTS, clampWidth, distKm, heightKm } from './area.js';
-import { $, $$, esc, debounce, MONTHS, addDays, seasonLabel } from './ui.js';
+import { $, $$, esc, debounce, toast, MONTHS, addDays, seasonLabel } from './ui.js';
 
 const KEY = 'satlapse.create.v1';
 const STRICT_HINTS = {
@@ -81,6 +81,7 @@ export class CreatePage {
       area: () => this.state.area,
       resolution: () => this.source.resolution_m,
       onChange: (final) => { if (final) this.afterAreaChange(); },
+      onAway: (away) => { $('#move-here').hidden = !away; },
     });
     this.map.setBasemap(this.state.basemap);
   }
@@ -320,6 +321,16 @@ export class CreatePage {
       this.save();
     });
     $('#fit').onclick = () => this.map.fit();
+    $('#move-here').onclick = () => {
+      const { lat, lon } = s.area;
+      this.map.moveBoxHere();
+      toast('Box moved here.', { action: { label: 'Undo', onClick: () => {
+        Object.assign(s.area, { lat, lon });
+        this.map.update();
+        this.map.fit();
+        this.afterAreaChange();
+      } } });
+    };
     $('#zin').onclick = () => this.map.zoomIn();
     $('#zout').onclick = () => this.map.zoomOut();
 

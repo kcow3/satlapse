@@ -10,7 +10,8 @@ const ACCENT = '#8ab4ff';
 export class AreaMap {
   /**
    * @param {HTMLElement} container
-   * @param {object} opts { config, area: () => area, resolution: () => metres, onChange: (final) => void }
+   * @param {object} opts { config, area: () => area, resolution: () => metres, onChange: (final) => void,
+   *   onAway: (away) => void } (away: the middle of the map is outside the box)
    */
   constructor(container, opts) {
     this.opts = opts;
@@ -35,6 +36,7 @@ export class AreaMap {
     // Not 'load': that waits for every tile, and the box should show at once on a slow connection.
     this.map.once('style.load', () => this._onLoad());
     this.map.on('error', (e) => console.warn('Map:', e?.error?.message || e));
+    this.map.on('move', () => this._checkAway());
     this._wireDrag();
   }
 
@@ -148,6 +150,33 @@ export class AreaMap {
     m.on('mouseleave', 'box-fill', () => { if (!drag) m.getCanvas().style.cursor = ''; });
   }
 
+  _checkAway() {
+    if (!this.ready) return;
+    const c = this.map.getCenter();
+    const b = bbox(this.opts.area());
+    const away = c.lng < b.west || c.lng > b.east || c.lat < b.south || c.lat > b.north;
+    if (away === this._away) return;
+    this._away = away;
+    this.opts.onAway(away);
+  }
+
+  /** Bring the box, at its current size, to the middle of the map. */
+  moveBoxHere() {
+    const a = this.opts.area();
+    const lim = this.opts.config.limits;
+    const c = this.map.getCenter().wrap();
+    a.lat = clamp(c.lat, lim.min_lat, lim.max_lat);
+    a.lon = c.lng;
+    this.update();
+    // Keep the view the user chose, unless the box would be a speck in it or spill out of it.
+    const b = bbox(a);
+    const nw = this.map.project([b.west, b.north]);
+    const se = this.map.project([b.east, b.south]);
+    const { clientWidth: w, clientHeight: h } = this.map.getContainer();
+    if (Math.max(se.x - nw.x, se.y - nw.y) < 120 || nw.x < 0 || nw.y < 0 || se.x > w || se.y > h) this.fit();
+    this.opts.onChange(true);
+  }
+
   /** Redraw the box, handles and label from the current area. `skip` = the marker being dragged. */
   update(skip) {
     if (!this.ready) return;
@@ -159,6 +188,7 @@ export class AreaMap {
     this.corners.forEach(({ c, mk }) => { if (c !== skip) mk.setLngLat(pos[c]); });
     if (skip !== 'center') this.center.setLngLat([a.lon, a.lat]);
     this.label.setLngLat([a.lon, b.north]);
+    if (this._away) this._checkAway(); // the box may have been dragged to the middle
     const res = this.opts.resolution();
     const [w, h] = pixels(a, res);
     const soft = Math.min(w, h) < 150;

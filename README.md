@@ -74,7 +74,8 @@ app with `Ctrl+C`. To update it later, run `git pull` and start it again.
 ## Using it
 
 1. **Place:** search for a town, street or coordinates, or drag the box on the map.
-   Drag a corner to resize it. The box always has the shape of the video.
+   Drag a corner to resize it. If you move the map away from the box, **Move box here**
+   brings it along. The box always has the shape of the video.
 2. **Satellite:** Sentinel-2 for detail, Landsat for long history.
 3. **Time span** and, if you like, a **season**. Picking only the dry months gives clearer
    skies and colours you can compare from year to year.
