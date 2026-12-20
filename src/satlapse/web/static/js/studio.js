@@ -1,6 +1,7 @@
 // The Studio: watch a run being made, review its frames, play it, and export it.
 
 import { api } from './api.js';
+import { waybackUrl } from './area.js';
 import { $, $$, esc, icon, toast, clamp, fmtInt, debounce, seasonLabel } from './ui.js';
 
 const STAGES = [['find', 'Finding satellite passes'], ['download', 'Downloading imagery'], ['check', 'Checking clouds'], ['frames', 'Making frames']];
@@ -355,6 +356,7 @@ export class Studio {
     if (cmp) {
       this.stop();
       $('#veil').hidden = true;
+      $('#sharper').href = waybackUrl(this.run.config.area);
       const inc = this.frames.filter((f) => f.include);
       const opts = inc.map((f) => `<option value="${esc(f.id)}">${esc(longDate(f))}</option>`).join('');
       const a = $('#cmp-sel-a'), b = $('#cmp-sel-b');

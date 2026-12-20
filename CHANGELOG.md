@@ -6,6 +6,8 @@
   timelapses, and a switch in the Studio for all of them (`--no-steady` on the command line).
 - **Smoother transitions:** fades now run the whole time between frames, in even steps, and are on by
   default. The date stays readable: it switches halfway instead of fading.
+- **See it sharper:** a link in Compare that opens the same place in Esri World Imagery Wayback,
+  a free website with much sharper pictures to swipe between.
 
 ## 0.1.0 (2026-12-19)
 

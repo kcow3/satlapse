@@ -11,6 +11,17 @@ export function bbox(a) {
   return { west: a.lon - dLon, south: a.lat - dLat, east: a.lon + dLon, north: a.lat + dLat };
 }
 
+/**
+ * This box in Esri's World Imagery Wayback, opened on its two-date swipe. Only a link: Esri's terms
+ * do not let satlapse load or save those pictures itself.
+ */
+export function waybackUrl(a) {
+  const longKm = Math.max(a.width_km, heightKm(a));
+  const metresPerPixel = (longKm * 1000) / 900; // the long side about 900 px
+  const zoom = Math.floor(Math.log2((156543.03 * Math.cos((a.lat * Math.PI) / 180)) / metresPerPixel));
+  return `https://livingatlas.arcgis.com/wayback/#mapCenter=${a.lon.toFixed(5)},${a.lat.toFixed(5)},${Math.min(19, zoom)}&mode=swipe`;
+}
+
 export const pixels = (a, res) => [Math.round((a.width_km * 1000) / res), Math.round((heightKm(a) * 1000) / res)];
 
 export function utmZone(a) {

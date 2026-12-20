@@ -13,6 +13,7 @@ const ICONS = {
   compare: '<rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M12 3v18"/>',
   swap: '<path d="M4 8h15l-4-4M20 16H5l4 4"/>',
   search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/>',
+  external: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   target: '<rect x="4" y="6" width="16" height="12" rx="1.5"/><path d="M12 3v3M12 18v3M1.5 12h2.5M20 12h2.5"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',

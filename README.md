@@ -120,6 +120,10 @@ When it is done:
   screen.
 - **Compare** puts two frames side by side under a divider you drag. Pick the before
   and after frames below the picture; it starts with the first and the last.
+  **See it sharper** opens the same place in [Esri World Imagery
+  Wayback](https://livingatlas.arcgis.com/wayback/), a free website where you can swipe between
+  much sharper pictures, often good enough to see houses. It is only a link: Esri's terms do
+  not let satlapse load those pictures or put them in your video.
 - **Export** in the panel on the right:
 
   | Format | Good for | Made by |
@@ -190,6 +194,8 @@ uv run satlapse run --place "My street" --start 2025-01-01 --end 2025-12-31
   - **Microsoft Planetary Computer**, or **Element84 Earth Search** if that fails
     (Sentinel-2 only): finding and downloading satellite imagery for your box and
     dates. Only the box is read from each image.
+- **See it sharper** in Compare opens Esri's website in a new tab, with the location of your
+  box in the address. satlapse itself never contacts Esri.
 
 ## Settings
 
